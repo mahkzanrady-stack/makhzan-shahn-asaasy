@@ -1,0 +1,489 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { toast } from "sonner";
+import { DeliveryStats } from "@/components/delivery-stats";
+import { fmtEGP, periodStart, PERIOD_LABELS, type Period } from "@/lib/dafter";
+
+export const Route = createFileRoute("/_authenticated/dashboard")({
+  head: () => ({
+    meta: [
+      { title: "نظرة عامة | dafter" },
+      { name: "description", content: "الخزينة والمخزون وقيمة البضاعة والمبيعات والمشتريات وحساب الناس والربح." },
+      { property: "og:title", content: "نظرة عامة | dafter" },
+      { property: "og:description", content: "الخزينة والمخزون وقيمة البضاعة والمبيعات والمشتريات وحساب الناس والربح." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: OverviewPage,
+});
+
+type OperationRow = {
+  type:
+    | "sale"
+    | "purchase"
+    | "sale_return"
+    | "purchase_return"
+    | "customer_payment"
+    | "supplier_payment"
+    | "expense"
+    | "other_income"
+    | "stock_adjustment"
+    | "damage"
+    | "opening_balance";
+  status: "active" | "cancelled" | "reversal";
+  total_amount: number;
+  paid_amount: number;
+  remaining_amount: number | null;
+  cost_amount: number;
+  occurred_at: string;
+};
+
+type CashEffect = { amount_delta: number; occurred_at: string };
+type PartyEffect = { kind: "customer_receivable" | "supplier_payable"; amount_delta: number };
+type InventoryEffect = { product_id: string; total_qty: number };
+type ProductRow = { id: string; opening_stock: number; purchase_price: number };
+type LegacyMoney = { direction: "in" | "out"; amount: number; occurred_at: string };
+type LegacyGoods = {
+  direction: "in" | "out";
+  amount: number;
+  paid_amount: number;
+  payment_type: "cash" | "credit" | "partial";
+  product_id: string | null;
+  quantity: number | null;
+  occurred_at: string;
+};
+
+type Tone = "in" | "out" | undefined;
+
+const fmtQty = (n: number) => new Intl.NumberFormat("ar-EG-u-nu-latn", { maximumFractionDigits: 2 }).format(n);
+
+function SummaryCard({
+  title,
+  hint,
+  rows,
+}: {
+  title: string;
+  hint?: string;
+  rows: { label: string; value: number; tone?: Tone; emphasize?: boolean; qty?: boolean }[];
+}) {
+  return (
+    <div className="rounded-xl border bg-card p-5">
+      <p className="text-sm font-semibold text-muted-foreground">{title}</p>
+      {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
+      <div className="mt-3 space-y-2.5">
+        {rows.map((r) => (
+          <div
+            key={r.label}
+            className={`flex items-center justify-between gap-3 ${r.emphasize ? "border-t pt-2.5" : ""}`}
+          >
+            <span className={`text-sm ${r.emphasize ? "font-medium text-foreground" : "text-muted-foreground"}`}>
+              {r.label}
+            </span>
+            <span
+              className={
+                r.emphasize
+                  ? "text-base font-bold"
+                  : r.tone === "in"
+                    ? "text-sm font-semibold text-primary"
+                    : r.tone === "out"
+                      ? "text-sm font-semibold text-destructive"
+                      : "text-sm font-semibold"
+              }
+            >
+              {r.qty ? fmtQty(r.value) : fmtEGP(r.value)}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function OverviewPage() {
+  const { user } = Route.useRouteContext();
+  const queryClient = useQueryClient();
+  const [period, setPeriod] = useState<Period>("all");
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const { data: settings } = useQuery({
+    queryKey: ["user_settings", user.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("user_settings")
+        .select("opening_balance")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (error) throw error;
+      return data ?? { opening_balance: 0 };
+    },
+  });
+
+  // ===== النظام الموحّد =====
+  const { data: operations } = useQuery({
+    queryKey: ["operations", "overview"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("operations")
+        .select("type, status, total_amount, paid_amount, remaining_amount, cost_amount, occurred_at")
+        .limit(5000);
+      if (error) throw error;
+      return (data ?? []) as OperationRow[];
+    },
+  });
+
+  const { data: cashEffects } = useQuery({
+    queryKey: ["cash_effects", "overview"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("cash_effects")
+        .select("amount_delta, occurred_at")
+        .limit(5000);
+      if (error) throw error;
+      return (data ?? []) as CashEffect[];
+    },
+  });
+
+  const { data: partyEffects } = useQuery({
+    queryKey: ["party_effects", "overview"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("party_effects")
+        .select("kind, amount_delta")
+        .limit(5000);
+      if (error) throw error;
+      return (data ?? []) as PartyEffect[];
+    },
+  });
+
+  const { data: invEffects } = useQuery({
+    queryKey: ["inventory_effects", "overview"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("inventory_product_summary")
+        .select("product_id, total_qty")
+        .limit(5000);
+      if (error) throw error;
+      return (data ?? []) as InventoryEffect[];
+    },
+  });
+
+  const { data: products } = useQuery({
+    queryKey: ["products", "overview"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("products")
+        .select("id, opening_stock, purchase_price")
+        .limit(5000);
+      if (error) throw error;
+      return (data ?? []) as ProductRow[];
+    },
+  });
+
+  // ===== الحركة القديمة (تاريخية — قراءة فقط) =====
+  const { data: legacyMoney } = useQuery({
+    queryKey: ["money_transactions", "overview"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("money_transactions")
+        .select("direction, amount, occurred_at")
+        .is("deleted_at", null)
+        .limit(5000);
+      if (error) throw error;
+      return (data ?? []) as LegacyMoney[];
+    },
+  });
+
+  const { data: legacyGoods } = useQuery({
+    queryKey: ["goods_transactions", "overview"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("goods_transactions")
+        .select("direction, amount, paid_amount, payment_type, product_id, quantity, occurred_at")
+        .is("deleted_at", null)
+        .limit(5000);
+      if (error) throw error;
+      return (data ?? []) as LegacyGoods[];
+    },
+  });
+
+  const opening = Number(settings?.opening_balance ?? 0);
+
+  const s = useMemo(() => {
+    const from = periodStart(period);
+    const inRange = (d: string) => !from || new Date(d) >= from;
+
+    const ops = operations ?? [];
+    // العمليات الفعّالة فقط: الملغاة والعكسية لا تُحسب كحركة
+    const active = ops.filter((o) => o.status === "active");
+    const activeInPeriod = active.filter((o) => inRange(o.occurred_at));
+    const byType = (t: OperationRow["type"]) => activeInPeriod.filter((o) => o.type === t);
+    const sumTotal = (t: OperationRow["type"]) =>
+      byType(t).reduce((acc, o) => acc + Number(o.total_amount || 0), 0);
+
+    const sales = sumTotal("sale") - sumTotal("sale_return");
+    const purchases = sumTotal("purchase") - sumTotal("purchase_return");
+    const collections = sumTotal("customer_payment");
+    const supplierPayments = sumTotal("supplier_payment");
+    const expenses = sumTotal("expense");
+    const otherIncome = sumTotal("other_income");
+
+    // الربح من الأسعار والتكاليف المحفوظة داخل العملية نفسها
+    const profitOf = (t: OperationRow["type"], sign: number) =>
+      byType(t).reduce(
+        (acc, o) => acc + sign * (Number(o.total_amount || 0) - Number(o.cost_amount || 0)),
+        0,
+      );
+    const grossProfit = profitOf("sale", 1) + profitOf("sale_return", -1);
+    const damageCost = byType("damage").reduce((acc, o) => acc + Number(o.cost_amount || 0), 0);
+    const netProfit = grossProfit - expenses + otherIncome - damageCost;
+
+    // الخزينة: أثر العمليات الجديدة (سجلات العكس تُصفّر الملغاة تلقائيًا)
+    const newCashAll = (cashEffects ?? []).reduce((acc, r) => acc + Number(r.amount_delta || 0), 0);
+    const newCashPeriod = (cashEffects ?? [])
+      .filter((r) => inRange(r.occurred_at))
+      .reduce((acc, r) => acc + Number(r.amount_delta || 0), 0);
+
+    // الخزينة: الحركة القديمة (تاريخ فقط، بلا أي علاقة بالعمليات الجديدة)
+    const lm = legacyMoney ?? [];
+    const lg = legacyGoods ?? [];
+    const legacyMoneyIn = lm.filter((r) => r.direction === "in").reduce((a, r) => a + Number(r.amount || 0), 0);
+    const legacyMoneyOut = lm.filter((r) => r.direction === "out").reduce((a, r) => a + Number(r.amount || 0), 0);
+    const legacyGoodsCashIn = lg
+      .filter((r) => r.direction === "out")
+      .reduce((a, r) => a + Number(r.paid_amount || 0), 0);
+    const legacyGoodsCashOut = lg
+      .filter((r) => r.direction === "in")
+      .reduce((a, r) => a + Number(r.paid_amount || 0), 0);
+    const legacyCashNet = legacyMoneyIn - legacyMoneyOut + legacyGoodsCashIn - legacyGoodsCashOut;
+
+    // حساب الناس: الجديد من party_effects، والقديم من المتبقي في الحركة القديمة
+    const newReceivable = (partyEffects ?? [])
+      .filter((r) => r.kind === "customer_receivable")
+      .reduce((a, r) => a + Number(r.amount_delta || 0), 0);
+    const newPayable = (partyEffects ?? [])
+      .filter((r) => r.kind === "supplier_payable")
+      .reduce((a, r) => a + Number(r.amount_delta || 0), 0);
+    const legacyReceivable = lg
+      .filter((r) => r.direction === "out" && r.payment_type !== "cash")
+      .reduce((a, r) => a + Math.max(0, Number(r.amount || 0) - Number(r.paid_amount || 0)), 0);
+    const legacyPayable = lg
+      .filter((r) => r.direction === "in" && r.payment_type !== "cash")
+      .reduce((a, r) => a + Math.max(0, Number(r.amount || 0) - Number(r.paid_amount || 0)), 0);
+
+    // المخزون: من inventory_product_summary في قاعدة البيانات (الحركة القديمة لا تُضاف لتجنب التكرار)
+    const totalQty = new Map<string, number>();
+    for (const r of invEffects ?? []) totalQty.set(r.product_id, Number(r.total_qty || 0));
+    let stockQty = 0;
+    let stockValue = 0;
+    for (const p of products ?? []) {
+      const balance = totalQty.get(p.id) ?? Number(p.opening_stock || 0);
+      stockQty += balance;
+      stockValue += balance * Number(p.purchase_price || 0);
+    }
+
+    return {
+      sales,
+      purchases,
+      collections,
+      supplierPayments,
+      expenses,
+      otherIncome,
+      grossProfit,
+      netProfit,
+      newCashAll,
+      newCashPeriod,
+      legacyCashNet,
+      receivable: newReceivable + legacyReceivable,
+      payable: newPayable + legacyPayable,
+      stockQty,
+      stockValue,
+      opsCount: activeInPeriod.length,
+      cancelledCount: ops.filter((o) => o.status === "cancelled").length,
+    };
+  }, [operations, cashEffects, partyEffects, invEffects, products, legacyMoney, legacyGoods, period]);
+
+  const currentBalance = opening + s.legacyCashNet + s.newCashAll;
+
+  async function saveOpening() {
+    const value = Number(draft);
+    if (Number.isNaN(value)) {
+      toast.error("اكتب رقم صحيح");
+      return;
+    }
+    setSaving(true);
+    const { error } = await supabase
+      .from("user_settings")
+      .upsert({ user_id: user.id, opening_balance: value }, { onConflict: "user_id" });
+    setSaving(false);
+    if (error) {
+      toast.error(`حصلت مشكلة أثناء الحفظ: ${error.message}`);
+      return;
+    }
+    toast.success("اتحدّث رصيد أول المدة");
+    setEditing(false);
+    await queryClient.invalidateQueries({ queryKey: ["user_settings", user.id] });
+  }
+
+  return (
+    <div className="space-y-8">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-2xl font-bold tracking-tight">نظرة عامة</h2>
+        <div className="w-40">
+          <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(["all", "today", "week", "month", "year"] as Period[]).map((p) => (
+                <SelectItem key={p} value={p}>
+                  {PERIOD_LABELS[p]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* الخزينة — الرصيد الحالي */}
+      <div className="rounded-2xl border bg-card p-6 sm:p-8">
+        <p className="text-sm text-muted-foreground">الفلوس الموجودة دلوقتي</p>
+        <p className="mt-2 text-4xl font-bold tracking-tight sm:text-5xl">{fmtEGP(currentBalance)}</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          رصيد أول المدة + الحركة القديمة + أثر العمليات الجديدة
+        </p>
+
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">أول المدة</p>
+            <p className="mt-1 text-sm font-semibold">{fmtEGP(opening)}</p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">الحركة القديمة</p>
+            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.legacyCashNet)}</p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">أثر العمليات الجديدة</p>
+            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.newCashAll)}</p>
+          </div>
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center gap-3 border-t pt-4">
+          <span className="text-sm text-muted-foreground">رصيد أول المدة:</span>
+          {editing ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-32">
+                <Input
+                  inputMode="decimal"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  autoFocus
+                />
+              </div>
+              <Button size="sm" onClick={saveOpening} disabled={saving}>
+                حفظ
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
+                إلغاء
+              </Button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setDraft(String(opening));
+                setEditing(true);
+              }}
+              className="group inline-flex items-center gap-1.5 text-sm font-semibold hover:text-primary"
+            >
+              <span>{fmtEGP(opening)}</span>
+              <span className="text-xs font-normal text-muted-foreground underline-offset-2 group-hover:underline">
+                تعديل
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <SummaryCard
+          title="البيع والشراء"
+          hint="من العمليات الفعّالة في الفترة المختارة"
+          rows={[
+            { label: "المبيعات", value: s.sales, tone: "in" },
+            { label: "المشتريات", value: s.purchases, tone: "out" },
+            { label: "الفرق", value: s.sales - s.purchases, emphasize: true },
+          ]}
+        />
+
+        <SummaryCard
+          title="المخزون"
+          hint="الرصيد الحالي × سعر الشراء الحالي"
+          rows={[
+            { label: "الكمية الموجودة", value: s.stockQty, qty: true },
+            { label: "قيمة البضاعة الآن", value: s.stockValue, emphasize: true },
+          ]}
+        />
+
+        <SummaryCard
+          title="حساب الناس"
+          hint="من عمليات البيع والشراء ناقص التحصيلات والمدفوعات"
+          rows={[
+            { label: "ليك عند العملاء", value: s.receivable, tone: "in" },
+            { label: "عليك للموردين", value: s.payable, tone: "out" },
+            { label: "الصافي", value: s.receivable - s.payable, emphasize: true },
+          ]}
+        />
+
+        <SummaryCard
+          title="التحصيل والدفع"
+          hint="حركة نقدية وتسوية أرصدة — مش بيع ولا شراء"
+          rows={[
+            { label: "تحصيل من العملاء", value: s.collections, tone: "in" },
+            { label: "دفع للموردين", value: s.supplierPayments, tone: "out" },
+            { label: "الصافي", value: s.collections - s.supplierPayments, emphasize: true },
+          ]}
+        />
+
+        <SummaryCard
+          title="المصروفات والإيرادات"
+          rows={[
+            { label: "إيرادات أخرى", value: s.otherIncome, tone: "in" },
+            { label: "مصروفات", value: s.expenses, tone: "out" },
+            { label: "الصافي", value: s.otherIncome - s.expenses, emphasize: true },
+          ]}
+        />
+
+        <SummaryCard
+          title="الربح"
+          hint="بالسعر والتكلفة المحفوظين وقت كل عملية"
+          rows={[
+            { label: "ربح البيع", value: s.grossProfit, tone: "in" },
+            { label: "مصروفات وتالف", value: s.expenses, tone: "out" },
+            { label: "الربح الصافي", value: s.netProfit, emphasize: true },
+          ]}
+        />
+      </div>
+
+      <DeliveryStats since={periodStart(period)} />
+
+      <p className="text-xs text-muted-foreground">
+        حركة الفترة المختارة من العمليات الجديدة: {fmtEGP(s.newCashPeriod)} — عدد العمليات الفعّالة:{" "}
+        {fmtQty(s.opsCount)} — العمليات الملغاة (غير محسوبة): {fmtQty(s.cancelledCount)}
+      </p>
+    </div>
+  );
+}
