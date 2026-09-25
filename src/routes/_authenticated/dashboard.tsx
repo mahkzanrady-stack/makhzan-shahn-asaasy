@@ -47,6 +47,7 @@ type OperationRow = {
   paid_amount: number;
   remaining_amount: number | null;
   cost_amount: number;
+  reference: string | null;
   occurred_at: string;
 };
 
@@ -138,7 +139,7 @@ function OverviewPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("operations")
-        .select("type, status, total_amount, paid_amount, remaining_amount, cost_amount, occurred_at")
+        .select("type, status, total_amount, paid_amount, remaining_amount, cost_amount, reference, occurred_at")
         .limit(5000);
       if (error) throw error;
       return (data ?? []) as OperationRow[];
@@ -252,6 +253,27 @@ function OverviewPage() {
     const damageCostAll = active
       .filter((o) => o.type === "damage")
       .reduce((acc, o) => acc + Number(o.cost_amount || 0), 0);
+
+    // كل الوقت — لتوزيع حالة المشروع (الفرق عن رصيد أول المدة)
+    const grossProfitAll = active.reduce(
+      (acc, o) =>
+        acc +
+        (o.type === "sale"
+          ? Number(o.total_amount || 0) - Number(o.cost_amount || 0)
+          : o.type === "sale_return"
+            ? -(Number(o.total_amount || 0) - Number(o.cost_amount || 0))
+            : 0),
+      0,
+    );
+    const expensesAll = active
+      .filter((o) => o.type === "expense")
+      .reduce((acc, o) => acc + Number(o.total_amount || 0), 0);
+    const otherIncomeAll = active
+      .filter((o) => o.type === "other_income")
+      .reduce((acc, o) => acc + Number(o.total_amount || 0), 0);
+    const salfOut = active
+      .filter((o) => o.type === "expense" && (o.reference ?? "").includes("سلف"))
+      .reduce((acc, o) => acc + Number(o.total_amount || 0), 0);
     const netProfit = grossProfit - expenses + otherIncome - damageCost;
 
     // الخزينة: أثر العمليات الجديدة (سجلات العكس تُصفّر الملغاة تلقائيًا)
@@ -305,9 +327,10 @@ function OverviewPage() {
       supplierPayments,
       expenses,
       otherIncome,
-      grossProfit,
-      netProfit,
-      damageCostAll,
+      grossProfitAll,
+      expensesAll,
+      otherIncomeAll,
+      salfOut,
       newCashAll,
       newCashPeriod,
       legacyCashNet,
