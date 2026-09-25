@@ -1518,6 +1518,35 @@ function OperationsPage() {
                 الأسعار المعروضة هنا هي الأسعار المحفوظة وقت تسجيل العملية، ومش بتتغير لو سعر المنتج اتعدل
                 بعد كده.
               </p>
+
+              {detail.status === "active" && (
+                <div className="flex gap-2 border-t pt-3">
+                  {!["purchase_return", "opening_balance"].includes(detail.type) && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const op = detail;
+                        setDetailId(null);
+                        startEdit(op);
+                      }}
+                    >
+                      تعديل
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => {
+                      const id = detail.id;
+                      setDetailId(null);
+                      cancelOperation(id);
+                    }}
+                  >
+                    إلغاء العملية
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </DialogContent>
