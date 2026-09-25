@@ -349,6 +349,13 @@ function OverviewPage() {
   const currentBalance = opening + s.legacyCashNet + s.newCashAll;
   const projectBalance = s.stockValue + currentBalance + s.receivable - s.payable - s.damageCostAll;
 
+  // حالة المشروع: الفرق بين رصيد أول المدة ورصيد المشروع حالياً
+  const projectChange = projectBalance - opening;
+  const salf = s.salfOut;
+  const otherExpenses = s.expensesAll - s.salfOut;
+  const changeResidual =
+    projectChange - (s.grossProfitAll + s.otherIncomeAll - s.expensesAll - s.damageCostAll);
+
   async function saveOpening() {
     const value = Number(draft);
     if (Number.isNaN(value)) {
