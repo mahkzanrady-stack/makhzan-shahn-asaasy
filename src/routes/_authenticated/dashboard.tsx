@@ -47,6 +47,7 @@ type OperationRow = {
   paid_amount: number;
   remaining_amount: number | null;
   cost_amount: number;
+  reference: string | null;
   occurred_at: string;
 };
 
@@ -138,7 +139,7 @@ function OverviewPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("operations")
-        .select("type, status, total_amount, paid_amount, remaining_amount, cost_amount, occurred_at")
+        .select("type, status, total_amount, paid_amount, remaining_amount, cost_amount, reference, occurred_at")
         .limit(5000);
       if (error) throw error;
       return (data ?? []) as OperationRow[];
@@ -252,6 +253,27 @@ function OverviewPage() {
     const damageCostAll = active
       .filter((o) => o.type === "damage")
       .reduce((acc, o) => acc + Number(o.cost_amount || 0), 0);
+
+    // كل الوقت — لتوزيع حالة المشروع (الفرق عن رصيد أول المدة)
+    const grossProfitAll = active.reduce(
+      (acc, o) =>
+        acc +
+        (o.type === "sale"
+          ? Number(o.total_amount || 0) - Number(o.cost_amount || 0)
+          : o.type === "sale_return"
+            ? -(Number(o.total_amount || 0) - Number(o.cost_amount || 0))
+            : 0),
+      0,
+    );
+    const expensesAll = active
+      .filter((o) => o.type === "expense")
+      .reduce((acc, o) => acc + Number(o.total_amount || 0), 0);
+    const otherIncomeAll = active
+      .filter((o) => o.type === "other_income")
+      .reduce((acc, o) => acc + Number(o.total_amount || 0), 0);
+    const salfOut = active
+      .filter((o) => o.type === "expense" && (o.reference ?? "").includes("سلف"))
+      .reduce((acc, o) => acc + Number(o.total_amount || 0), 0);
     const netProfit = grossProfit - expenses + otherIncome - damageCost;
 
     // الخزينة: أثر العمليات الجديدة (سجلات العكس تُصفّر الملغاة تلقائيًا)
@@ -308,6 +330,10 @@ function OverviewPage() {
       grossProfit,
       netProfit,
       damageCostAll,
+      grossProfitAll,
+      expensesAll,
+      otherIncomeAll,
+      salfOut,
       newCashAll,
       newCashPeriod,
       legacyCashNet,
@@ -322,6 +348,13 @@ function OverviewPage() {
 
   const currentBalance = opening + s.legacyCashNet + s.newCashAll;
   const projectBalance = s.stockValue + currentBalance + s.receivable - s.payable - s.damageCostAll;
+
+  // حالة المشروع: الفرق بين رصيد أول المدة ورصيد المشروع حالياً
+  const projectChange = projectBalance - opening;
+  const salf = s.salfOut;
+  const otherExpenses = s.expensesAll - s.salfOut;
+  const changeResidual =
+    projectChange - (s.grossProfitAll + s.otherIncomeAll - s.expensesAll - s.damageCostAll);
 
   async function saveOpening() {
     const value = Number(draft);
@@ -429,6 +462,83 @@ function OverviewPage() {
             </button>
           )}
         </div>
+      </div>
+
+      {/* حالة المشروع */}
+      <div className="rounded-2xl border bg-card p-6 sm:p-8">
+        <p className="text-sm text-muted-foreground">حالة المشروع</p>
+        <p
+          className={`mt-2 text-4xl font-bold tracking-tight sm:text-5xl ${
+            projectChange > 0 ? "text-primary" : projectChange < 0 ? "text-destructive" : ""
+          }`}
+        >
+          {projectChange > 0 ? "+" : ""}
+          {fmtEGP(projectChange)}
+        </p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {projectChange > 0
+            ? "زيادة عن رصيد أول المدة — السبب أرباح"
+            : projectChange < 0
+              ? "نقص عن رصيد أول المدة — في الغالب سلف أو اموال خارجه"
+              : "مفيش تغيير عن رصيد أول المدة"}
+        </p>
+
+        <p className="mt-5 text-sm font-medium">توزيع الفرق</p>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">أرباح البيع</p>
+            <p className="mt-1 text-sm font-semibold text-primary">{fmtEGP(s.grossProfitAll)}</p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">إيرادات أخرى</p>
+            <p className="mt-1 text-sm font-semibold text-primary">{fmtEGP(s.otherIncomeAll)}</p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">سلف</p>
+            <p className="mt-1 text-sm font-semibold text-destructive">
+              {salf === 0 ? fmtEGP(0) : `−${fmtEGP(salf)}`}
+            </p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">اموال خارجه أخرى</p>
+            <p className="mt-1 text-sm font-semibold text-destructive">
+              {otherExpenses === 0 ? fmtEGP(0) : `−${fmtEGP(otherExpenses)}`}
+            </p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">بضاعة التالف</p>
+            <p className="mt-1 text-sm font-semibold text-destructive">
+              {s.damageCostAll === 0 ? fmtEGP(0) : `−${fmtEGP(s.damageCostAll)}`}
+            </p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">فروق أخرى (بضاعة وحركة قديمة)</p>
+            <p
+              className={`mt-1 text-sm font-semibold ${
+                changeResidual < 0 ? "text-destructive" : "text-primary"
+              }`}
+            >
+              {changeResidual === 0
+                ? fmtEGP(0)
+                : `${changeResidual < 0 ? "−" : "+"}${fmtEGP(Math.abs(changeResidual))}`}
+            </p>
+          </div>
+        </div>
+
+        {projectChange !== 0 ? (
+          <div className="mt-4 flex items-center justify-between border-t pt-3">
+            <span className="text-sm font-medium text-foreground">
+              {projectChange > 0 ? "إجمالي الزيادة" : "إجمالي النقص"}
+            </span>
+            <span
+              className={`text-base font-bold ${
+                projectChange > 0 ? "text-primary" : "text-destructive"
+              }`}
+            >
+              {fmtEGP(projectChange)}
+            </span>
+          </div>
+        ) : null}
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
