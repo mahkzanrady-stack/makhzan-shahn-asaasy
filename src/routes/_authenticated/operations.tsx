@@ -25,7 +25,7 @@ import {
 import { Filter, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { fmtDate, fmtEGP, SALE_PARTY_KINDS } from "@/lib/dafter";
-import { FormField } from "@/components/dafter";
+import { FormField, MovementTypePicker } from "@/components/dafter";
 import { PartyQuickAdd } from "@/components/party-quick-add";
 
 export const Route = createFileRoute("/_authenticated/operations")({
@@ -34,7 +34,7 @@ export const Route = createFileRoute("/_authenticated/operations")({
       { title: "العمليات | dafter" },
       {
         name: "description",
-        content: "سجّل عملياتك التجارية: بيع، شراء، تحصيل، سداد، مصروف، إيراد — وتابع أرشيف العمليات.",
+        content: "سجّل عملياتك التجارية: بيع، شراء، تحصيل، سداد، اموال خارجه، إيراد — وتابع أرشيف العمليات.",
       },
       { property: "og:title", content: "العمليات | dafter" },
       {
@@ -67,7 +67,7 @@ const OP_LABELS: Record<OpType, string> = {
   purchase_return: "مرتجع شراء",
   customer_payment: "تحصيل من عميل",
   supplier_payment: "دفع لمورد",
-  expense: "مصروف",
+  expense: "اموال خارجه",
   other_income: "إيراد آخر",
   stock_adjustment: "تعديل مخزون",
   damage: "تالف",
@@ -128,7 +128,22 @@ function OperationsPage() {
   const [shipperId, setShipperId] = useState("");
   const [occurredAt, setOccurredAt] = useState(todayLocal());
   const [notes, setNotes] = useState("");
+  const [expenseTypeId, setExpenseTypeId] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const { data: moneyTypes } = useQuery({
+    queryKey: ["movement_types", "money"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("movement_types")
+        .select("id, name")
+        .eq("domain", "money")
+        .eq("is_active", true)
+        .order("name");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
 
   // ---- الأرشيف ----
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -337,6 +352,7 @@ function OperationsPage() {
     setCommission("");
     setShipperId("");
     setNotes("");
+    setExpenseTypeId("");
     setOccurredAt(todayLocal());
   }
 
@@ -475,6 +491,10 @@ function OperationsPage() {
       toast.error("اكتب مبلغ صحيح");
       return;
     }
+    if (type === "expense" && !expenseTypeId) {
+      toast.error("اختر بند الاموال الخارجه");
+      return;
+    }
     if (isPaymentType && !partyId) {
       toast.error(type === "customer_payment" ? "اختر العميل" : "اختر المورد");
       return;
@@ -507,6 +527,10 @@ function OperationsPage() {
       p_parent_operation_id: parentOpId || null,
       p_context: "business",
       p_occurred_at: new Date(`${occurredAt}T12:00:00`).toISOString(),
+      p_reference:
+        type === "expense"
+          ? (moneyTypes ?? []).find((t) => t.id === expenseTypeId)?.name ?? null
+          : null,
       p_notes: notes.trim() || null,
     } as never);
     setSaving(false);
@@ -1236,6 +1260,12 @@ function OperationsPage() {
                     </p>
                   )}
                 </div>
+              )}
+
+              {type === "expense" && (
+                <FormField label="البند (إجباري)">
+                  <MovementTypePicker domain="money" value={expenseTypeId} onChange={setExpenseTypeId} />
+                </FormField>
               )}
 
               {(isPaymentType || isAmountOnly) && (
