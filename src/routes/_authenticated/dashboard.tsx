@@ -320,7 +320,7 @@ function OverviewPage() {
     };
   }, [operations, cashEffects, partyEffects, invEffects, products, legacyMoney, legacyGoods, period]);
 
-  const currentBalance = opening + s.legacyCashNet + s.newCashAll grab;
+  const currentBalance = opening + s.legacyCashNet + s.newCashAll;
   const projectBalance = s.stockValue + currentBalance + s.receivable - s.payable - s.damageCostAll;
 
   async function saveOpening() {
@@ -363,26 +363,34 @@ function OverviewPage() {
         </div>
       </div>
 
-      {/* الخزينة — الرصيد الحالي */}
+      {/* رصيد المشروع */}
       <div className="rounded-2xl border bg-card p-6 sm:p-8">
-        <p className="text-sm text-muted-foreground">الفلوس الموجودة دلوقتي</p>
-        <p className="mt-2 text-4xl font-bold tracking-tight sm:text-5xl">{fmtEGP(currentBalance)}</p>
+        <p className="text-sm text-muted-foreground">رصيد المشروع</p>
+        <p className="mt-2 text-4xl font-bold tracking-tight sm:text-5xl">{fmtEGP(projectBalance)}</p>
         <p className="mt-2 text-sm text-muted-foreground">
-          رصيد أول المدة + الحركة القديمة + أثر العمليات الجديدة
+          البضاعة + الفلوس + اللي لينا − اللي علينا − بضاعة التالف
         </p>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">أول المدة</p>
-            <p className="mt-1 text-sm font-semibold">{fmtEGP(opening)}</p>
+            <p className="text-xs text-muted-foreground">البضاعة</p>
+            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.stockValue)}</p>
           </div>
           <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">الحركة القديمة</p>
-            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.legacyCashNet)}</p>
+            <p className="text-xs text-muted-foreground">الفلوس</p>
+            <p className="mt-1 text-sm font-semibold">{fmtEGP(currentBalance)}</p>
           </div>
           <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">أثر العمليات الجديدة</p>
-            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.newCashAll)}</p>
+            <p className="text-xs text-muted-foreground">اللي لينا</p>
+            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.receivable)}</p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">اللي علينا</p>
+            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.payable)}</p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">بضاعة التالف</p>
+            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.damageCostAll)}</p>
           </div>
         </div>
 
