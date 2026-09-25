@@ -320,7 +320,8 @@ function OverviewPage() {
     };
   }, [operations, cashEffects, partyEffects, invEffects, products, legacyMoney, legacyGoods, period]);
 
-  const currentBalance = opening + s.legacyCashNet + s.newCashAll;
+  const currentBalance = opening + s.legacyCashNet + s.newCashAll grab;
+  const projectBalance = s.stockValue + currentBalance + s.receivable - s.payable - s.damageCostAll;
 
   async function saveOpening() {
     const value = Number(draft);
