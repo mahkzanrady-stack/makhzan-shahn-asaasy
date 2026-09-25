@@ -491,6 +491,10 @@ function OperationsPage() {
       toast.error("اكتب مبلغ صحيح");
       return;
     }
+    if (type === "expense" && !expenseTypeId) {
+      toast.error("اختر بند الاموال الخارجه");
+      return;
+    }
     if (isPaymentType && !partyId) {
       toast.error(type === "customer_payment" ? "اختر العميل" : "اختر المورد");
       return;
@@ -523,6 +527,10 @@ function OperationsPage() {
       p_parent_operation_id: parentOpId || null,
       p_context: "business",
       p_occurred_at: new Date(`${occurredAt}T12:00:00`).toISOString(),
+      p_reference:
+        type === "expense"
+          ? (moneyTypes ?? []).find((t) => t.id === expenseTypeId)?.name ?? null
+          : null,
       p_notes: notes.trim() || null,
     } as never);
     setSaving(false);
@@ -1252,6 +1260,12 @@ function OperationsPage() {
                     </p>
                   )}
                 </div>
+              )}
+
+              {type === "expense" && (
+                <FormField label="البند (إجباري)">
+                  <MovementTypePicker domain="money" value={expenseTypeId} onChange={setExpenseTypeId} />
+                </FormField>
               )}
 
               {(isPaymentType || isAmountOnly) && (
