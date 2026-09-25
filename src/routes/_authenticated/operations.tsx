@@ -129,6 +129,7 @@ function OperationsPage() {
   const [occurredAt, setOccurredAt] = useState(todayLocal());
   const [notes, setNotes] = useState("");
   const [expenseTypeId, setExpenseTypeId] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const { data: moneyTypes } = useQuery({
@@ -354,11 +355,47 @@ function OperationsPage() {
     setNotes("");
     setExpenseTypeId("");
     setOccurredAt(todayLocal());
+    setEditingId(null);
   }
 
   function startNew() {
     setType(null);
     resetForm();
+    setFormOpen(true);
+  }
+
+  // التعديل: نحمّل العملية في النموذج، وعند الحفظ نلغي القديمة ونسجّل المعدّلة
+  function startEdit(o: any) {
+    setType(o.type);
+    setPartyId(o.beneficiary_id ?? "");
+    setParentOpId(o.parent_operation_id ?? "");
+    setNotes(o.notes ?? "");
+    setOccurredAt(String(o.occurred_at).slice(0, 10));
+    const items = (o.operation_items ?? []) as any[];
+    setLines(
+      items.length > 0
+        ? items.map((i) => ({ key: crypto.randomUUID(), productId: i.product_id, quantity: String(i.quantity) }))
+        : [newLine()],
+    );
+    const tot = Number(o.total_amount ?? 0);
+    const pd = Number(o.paid_amount ?? 0);
+    if (tot > 0 && pd >= tot) {
+      setPayMode("cash");
+      setPaidInput("");
+    } else if (pd <= 0) {
+      setPayMode("credit");
+      setPaidInput("");
+    } else {
+      setPayMode("partial");
+      setPaidInput(String(pd));
+    }
+    setAmount(tot > 0 ? String(tot) : "");
+    setExpenseTypeId(
+      o.type === "expense"
+        ? (moneyTypes ?? []).find((t) => t.name === o.reference)?.id ?? ""
+        : "",
+    );
+    setEditingId(o.id);
     setFormOpen(true);
   }
 
@@ -518,6 +555,18 @@ function OperationsPage() {
       : [];
 
     setSaving(true);
+    // عند التعديل: نلغي العملية القديمة أولًا (تُعكس آثارها) ثم نسجّل المعدّلة
+    if (editingId) {
+      const { error: cancelErr } = await supabase.rpc("cancel_operation_cascade", {
+        p_operation_id: editingId,
+        p_reason: "تعديل العملية من الواجهة",
+      } as never);
+      if (cancelErr) {
+        setSaving(false);
+        toast.error(`ما اتعدلتش: ${cancelErr.message}`);
+        return;
+      }
+    }
     const { error } = await supabase.rpc("create_operation", {
       p_type: type,
       p_items: items,
@@ -539,7 +588,7 @@ function OperationsPage() {
       toast.error(`ما اتسجلتش: ${error.message}`);
       return;
     }
-    toast.success(`تم تسجيل ${OP_LABELS[type]} بنجاح`);
+    toast.success(editingId ? "تم تعديل العملية بنجاح" : `تم تسجيل ${OP_LABELS[type]} بنجاح`);
     setFormOpen(false);
     resetForm();
     setType(null);
@@ -843,9 +892,16 @@ function OperationsPage() {
                       <TableCell>{STATUS_LABELS[o.status] ?? o.status}</TableCell>
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         {o.status === "active" && (
-                          <Button size="sm" variant="ghost" onClick={() => cancelOperation(o.id)}>
-                            إلغاء
-                          </Button>
+                          <div className="flex gap-1">
+                            {!["purchase_return", "opening_balance"].includes(o.type) && (
+                              <Button size="sm" variant="ghost" onClick={() => startEdit(o)}>
+                                تعديل
+                              </Button>
+                            )}
+                            <Button size="sm" variant="ghost" onClick={() => cancelOperation(o.id)}>
+                              إلغاء
+                            </Button>
+                          </div>
                         )}
                       </TableCell>
                     </TableRow>
@@ -861,7 +917,13 @@ function OperationsPage() {
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{type ? `عملية جديدة — ${OP_LABELS[type]}` : "اختر نوع العملية"}</DialogTitle>
+            <DialogTitle>
+              {type
+                ? editingId
+                  ? `تعديل عملية — ${OP_LABELS[type]}`
+                  : `عملية جديدة — ${OP_LABELS[type]}`
+                : "اختر نوع العملية"}
+            </DialogTitle>
           </DialogHeader>
 
           {!type ? (
