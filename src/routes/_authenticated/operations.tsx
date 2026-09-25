@@ -555,6 +555,18 @@ function OperationsPage() {
       : [];
 
     setSaving(true);
+    // عند التعديل: نلغي العملية القديمة أولًا (تُعكس آثارها) ثم نسجّل المعدّلة
+    if (editingId) {
+      const { error: cancelErr } = await supabase.rpc("cancel_operation_cascade", {
+        p_operation_id: editingId,
+        p_reason: "تعديل العملية من الواجهة",
+      } as never);
+      if (cancelErr) {
+        setSaving(false);
+        toast.error(`ما اتعدلتش: ${cancelErr.message}`);
+        return;
+      }
+    }
     const { error } = await supabase.rpc("create_operation", {
       p_type: type,
       p_items: items,
@@ -576,7 +588,7 @@ function OperationsPage() {
       toast.error(`ما اتسجلتش: ${error.message}`);
       return;
     }
-    toast.success(`تم تسجيل ${OP_LABELS[type]} بنجاح`);
+    toast.success(editingId ? "تم تعديل العملية بنجاح" : `تم تسجيل ${OP_LABELS[type]} بنجاح`);
     setFormOpen(false);
     resetForm();
     setType(null);
@@ -880,9 +892,16 @@ function OperationsPage() {
                       <TableCell>{STATUS_LABELS[o.status] ?? o.status}</TableCell>
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         {o.status === "active" && (
-                          <Button size="sm" variant="ghost" onClick={() => cancelOperation(o.id)}>
-                            إلغاء
-                          </Button>
+                          <div className="flex gap-1">
+                            {!["purchase_return", "opening_balance"].includes(o.type) && (
+                              <Button size="sm" variant="ghost" onClick={() => startEdit(o)}>
+                                تعديل
+                              </Button>
+                            )}
+                            <Button size="sm" variant="ghost" onClick={() => cancelOperation(o.id)}>
+                              إلغاء
+                            </Button>
+                          </div>
                         )}
                       </TableCell>
                     </TableRow>
@@ -898,7 +917,13 @@ function OperationsPage() {
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{type ? `عملية جديدة — ${OP_LABELS[type]}` : "اختر نوع العملية"}</DialogTitle>
+            <DialogTitle>
+              {type
+                ? editingId
+                  ? `تعديل عملية — ${OP_LABELS[type]}`
+                  : `عملية جديدة — ${OP_LABELS[type]}`
+                : "اختر نوع العملية"}
+            </DialogTitle>
           </DialogHeader>
 
           {!type ? (
