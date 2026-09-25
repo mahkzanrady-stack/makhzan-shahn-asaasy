@@ -129,6 +129,7 @@ function OperationsPage() {
   const [occurredAt, setOccurredAt] = useState(todayLocal());
   const [notes, setNotes] = useState("");
   const [expenseTypeId, setExpenseTypeId] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const { data: moneyTypes } = useQuery({
@@ -354,11 +355,47 @@ function OperationsPage() {
     setNotes("");
     setExpenseTypeId("");
     setOccurredAt(todayLocal());
+    setEditingId(null);
   }
 
   function startNew() {
     setType(null);
     resetForm();
+    setFormOpen(true);
+  }
+
+  // التعديل: نحمّل العملية في النموذج، وعند الحفظ نلغي القديمة ونسجّل المعدّلة
+  function startEdit(o: any) {
+    setType(o.type);
+    setPartyId(o.beneficiary_id ?? "");
+    setParentOpId(o.parent_operation_id ?? "");
+    setNotes(o.notes ?? "");
+    setOccurredAt(String(o.occurred_at).slice(0, 10));
+    const items = (o.operation_items ?? []) as any[];
+    setLines(
+      items.length > 0
+        ? items.map((i) => ({ key: crypto.randomUUID(), productId: i.product_id, quantity: String(i.quantity) }))
+        : [newLine()],
+    );
+    const tot = Number(o.total_amount ?? 0);
+    const pd = Number(o.paid_amount ?? 0);
+    if (tot > 0 && pd >= tot) {
+      setPayMode("cash");
+      setPaidInput("");
+    } else if (pd <= 0) {
+      setPayMode("credit");
+      setPaidInput("");
+    } else {
+      setPayMode("partial");
+      setPaidInput(String(pd));
+    }
+    setAmount(tot > 0 ? String(tot) : "");
+    setExpenseTypeId(
+      o.type === "expense"
+        ? (moneyTypes ?? []).find((t) => t.name === o.reference)?.id ?? ""
+        : "",
+    );
+    setEditingId(o.id);
     setFormOpen(true);
   }
 
