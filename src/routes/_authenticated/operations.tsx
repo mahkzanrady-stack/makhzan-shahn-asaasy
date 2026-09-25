@@ -897,14 +897,16 @@ function OperationsPage() {
                 />
               </FormField>
 
-              {!isStockOnly && !isAmountOnly && (
+              {!isStockOnly && (!isAmountOnly || type === "expense") && (
                 <FormField
                   label={
                     type === "sale" || type === "customer_payment" || isReturn
                       ? isReturn ? "العميل (اختره أولًا)" : "العميل"
                       : type === "purchase" || type === "supplier_payment" || isPurchaseReturn
                         ? isPurchaseReturn ? "المورد (اختره أولًا)" : "المورد"
-                        : "الجهة (اختياري)"
+                        : type === "expense"
+                          ? "المستفيد (اختياري)"
+                          : "الجهة (اختياري)"
                   }
                 >
                   <div className="flex gap-2">
