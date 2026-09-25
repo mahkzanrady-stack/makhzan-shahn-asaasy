@@ -249,6 +249,9 @@ function OverviewPage() {
       );
     const grossProfit = profitOf("sale", 1) + profitOf("sale_return", -1);
     const damageCost = byType("damage").reduce((acc, o) => acc + Number(o.cost_amount || 0), 0);
+    const damageCostAll = active
+      .filter((o) => o.type === "damage")
+      .reduce((acc, o) => acc + Number(o.cost_amount || 0), 0);
     const netProfit = grossProfit - expenses + otherIncome - damageCost;
 
     // الخزينة: أثر العمليات الجديدة (سجلات العكس تُصفّر الملغاة تلقائيًا)
@@ -304,6 +307,7 @@ function OverviewPage() {
       otherIncome,
       grossProfit,
       netProfit,
+      damageCostAll,
       newCashAll,
       newCashPeriod,
       legacyCashNet,
