@@ -396,6 +396,88 @@ function OverviewPage() {
         </div>
       </div>
 
+      {/* حالة المشروع */}
+      <div className="rounded-2xl border bg-card p-6 sm:p-8">
+        <p className="text-sm text-muted-foreground">حالة المشروع</p>
+        <p
+          className={`mt-2 text-4xl font-bold tracking-tight sm:text-5xl ${
+            projectChange > 0 ? "text-primary" : projectChange < 0 ? "text-destructive" : ""
+          }`}
+        >
+          {projectChange > 0 ? "+" : ""}
+          {fmtEGP(projectChange)}
+        </p>
+        <p className="mt-3 text-lg font-bold sm:text-xl">
+          {fmtEGP(opening)} − {fmtEGP(projectBalance)} ={" "}
+          {projectChange > 0 ? "زيادة" : projectChange < 0 ? "نقص" : "بدون تغيير"}
+          {projectChange === 0 ? null : ` ${fmtEGP(Math.abs(projectChange))}`}
+        </p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {projectChange > 0
+            ? "السبب أرباح"
+            : projectChange < 0
+              ? "في الغالب سلف أو اموال خارجه"
+              : "مفيش تغيير"}
+        </p>
+
+        <p className="mt-5 text-sm font-medium">توزيع الفرق</p>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">أرباح البيع</p>
+            <p className="mt-1 text-sm font-semibold text-primary">{fmtEGP(s.grossProfitAll)}</p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">إيرادات أخرى</p>
+            <p className="mt-1 text-sm font-semibold text-primary">{fmtEGP(s.otherIncomeAll)}</p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">سلف</p>
+            <p className="mt-1 text-sm font-semibold text-destructive">
+              {salf === 0 ? fmtEGP(0) : `−${fmtEGP(salf)}`}
+            </p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">اموال خارجه أخرى</p>
+            <p className="mt-1 text-sm font-semibold text-destructive">
+              {otherExpenses === 0 ? fmtEGP(0) : `−${fmtEGP(otherExpenses)}`}
+            </p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">بضاعة التالف</p>
+            <p className="mt-1 text-sm font-semibold text-destructive">
+              {s.damageCostAll === 0 ? fmtEGP(0) : `−${fmtEGP(s.damageCostAll)}`}
+            </p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">فروق أخرى (بضاعة وحركة قديمة)</p>
+            <p
+              className={`mt-1 text-sm font-semibold ${
+                changeResidual < 0 ? "text-destructive" : "text-primary"
+              }`}
+            >
+              {changeResidual === 0
+                ? fmtEGP(0)
+                : `${changeResidual < 0 ? "−" : "+"}${fmtEGP(Math.abs(changeResidual))}`}
+            </p>
+          </div>
+        </div>
+
+        {projectChange !== 0 ? (
+          <div className="mt-4 flex items-center justify-between border-t pt-3">
+            <span className="text-sm font-medium text-foreground">
+              {projectChange > 0 ? "إجمالي الزيادة" : "إجمالي النقص"}
+            </span>
+            <span
+              className={`text-base font-bold ${
+                projectChange > 0 ? "text-primary" : "text-destructive"
+              }`}
+            >
+              {fmtEGP(projectChange)}
+            </span>
+          </div>
+        ) : null}
+      </div>
+
       {/* رصيد المشروع */}
       <div className="rounded-2xl border bg-card p-6 sm:p-8">
         <p className="text-sm text-muted-foreground">رصيد المشروع</p>
