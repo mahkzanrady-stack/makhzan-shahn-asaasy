@@ -11,6 +11,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { DeliveryStats } from "@/components/delivery-stats";
 import { fmtEGP, periodStart, PERIOD_LABELS, type Period } from "@/lib/dafter";
@@ -68,6 +75,9 @@ type LegacyGoods = {
 
 type Tone = "in" | "out" | undefined;
 
+type DistKey = "grossProfit" | "otherIncome" | "salf" | "otherExpenses" | "damage" | "residual";
+type DistRow = { label: string; value: number; tone?: "in" | "out"; note?: string };
+
 const fmtQty = (n: number) => new Intl.NumberFormat("ar-EG-u-nu-latn", { maximumFractionDigits: 2 }).format(n);
 
 function SummaryCard({
@@ -119,6 +129,7 @@ function OverviewPage() {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  const [distDetail, setDistDetail] = useState<{ title: string; rows: DistRow[] } | null>(null);
 
   const { data: settings } = useQuery({
     queryKey: ["user_settings", user.id],
@@ -376,6 +387,129 @@ function OverviewPage() {
     await queryClient.invalidateQueries({ queryKey: ["user_settings", user.id] });
   }
 
+  const fmtDate = (d: string) =>
+    new Date(d).toLocaleDateString("ar-EG", { day: "numeric", month: "long", year: "numeric" });
+
+  function openDistDetail(key: DistKey) {
+    const activeOps = (operations ?? []).filter((o) => o.status === "active");
+    if (key === "grossProfit") {
+      setDistDetail({
+        title: "تفاصيل أرباح البيع",
+        rows: activeOps
+          .filter((o) => o.type === "sale" || o.type === "sale_return")
+          .map((o) => {
+            const profit = Number(o.total_amount || 0) - Number(o.cost_amount || 0);
+            return {
+              label: `${o.type === "sale" ? "بيع" : "مرتجع بيع"} — ${fmtDate(o.occurred_at)}`,
+              value: o.type === "sale" ? profit : -profit,
+              tone: o.type === "sale" ? ("in" as const) : ("out" as const),
+              note: `إجمالي ${fmtEGP(Number(o.total_amount || 0))} — تكلفة ${fmtEGP(Number(o.cost_amount || 0))}`,
+            };
+          }),
+      });
+    } else if (key === "otherIncome") {
+      setDistDetail({
+        title: "تفاصيل الإيرادات الأخرى",
+        rows: activeOps
+          .filter((o) => o.type === "other_income")
+          .map((o) => ({
+            label: `إيراد آخر — ${fmtDate(o.occurred_at)}`,
+            value: Number(o.total_amount || 0),
+            tone: "in" as const,
+          })),
+      });
+    } else if (key === "salf") {
+      setDistDetail({
+        title: "تفاصيل السلف",
+        rows: activeOps
+          .filter((o) => o.type === "expense" && (o.reference ?? "").includes("سلف"))
+          .map((o) => ({
+            label: `${o.reference || "سلفة"} — ${fmtDate(o.occurred_at)}`,
+            value: -Number(o.total_amount || 0),
+            tone: "out" as const,
+          })),
+      });
+    } else if (key === "otherExpenses") {
+      setDistDetail({
+        title: "تفاصيل اموال خارجه أخرى",
+        rows: activeOps
+          .filter((o) => o.type === "expense" && !(o.reference ?? "").includes("سلف"))
+          .map((o) => ({
+            label: `${o.reference || "اموال خارجه"} — ${fmtDate(o.occurred_at)}`,
+            value: -Number(o.total_amount || 0),
+            tone: "out" as const,
+          })),
+      });
+    } else if (key === "damage") {
+      setDistDetail({
+        title: "تفاصيل بضاعة التالف",
+        rows: activeOps
+          .filter((o) => o.type === "damage")
+          .map((o) => ({
+            label: `تالف — ${fmtDate(o.occurred_at)}`,
+            value: -Number(o.cost_amount || 0),
+            tone: "out" as const,
+          })),
+      });
+    } else {
+      setDistDetail({
+        title: "تفاصيل الفروق الأخرى",
+        rows: [
+          {
+            label: "قيمة البضاعة الموجودة حاليًا",
+            value: s.stockValue,
+            note: "الكمية الحالية × سعر الشراء",
+          },
+          {
+            label: "حركة النظام القديم (نقدية)",
+            value: s.legacyCashNet,
+            note: "الداخل − الخارج في الحركة القديمة",
+          },
+          {
+            label: "اللي لينا (آجل العملاء)",
+            value: s.receivable,
+            note: "مش داخلة الخزينة لحد التحصيل",
+          },
+          {
+            label: "اللي علينا (آجل الموردين)",
+            value: -s.payable,
+            tone: "out",
+            note: "مش خارجة من الخزينة لحد الدفع",
+          },
+          {
+            label: "الإجمالي (فروق أخرى)",
+            value: changeResidual,
+            note: "الفرق المتبقي بعد البطاقات الخمسة",
+          },
+        ],
+      });
+    }
+  }
+
+  const distCards: { key: DistKey; label: string; text: string; tone?: Tone }[] = [
+    { key: "grossProfit", label: "أرباح البيع", text: fmtEGP(s.grossProfitAll), tone: "in" },
+    { key: "otherIncome", label: "إيرادات أخرى", text: fmtEGP(s.otherIncomeAll), tone: "in" },
+    { key: "salf", label: "سلف", text: salf === 0 ? fmtEGP(0) : `−${fmtEGP(salf)}`, tone: "out" },
+    {
+      key: "otherExpenses",
+      label: "اموال خارجه أخرى",
+      text: otherExpenses === 0 ? fmtEGP(0) : `−${fmtEGP(otherExpenses)}`,
+      tone: "out",
+    },
+    {
+      key: "damage",
+      label: "بضاعة التالف",
+      text: s.damageCostAll === 0 ? fmtEGP(0) : `−${fmtEGP(s.damageCostAll)}`,
+      tone: "out",
+    },
+    {
+      key: "residual",
+      label: "فروق أخرى (بضاعة وحركة قديمة)",
+      text: changeResidual === 0 ? fmtEGP(0) : `${changeResidual < 0 ? "−" : "+"}${fmtEGP(Math.abs(changeResidual))}`,
+      tone: changeResidual < 0 ? "out" : "in",
+    },
+  ];
+
   return (
     <div className="space-y-8">
       <div className="flex items-center justify-between gap-3">
@@ -408,9 +542,7 @@ function OverviewPage() {
           {fmtEGP(projectChange)}
         </p>
         <p className="mt-3 text-lg font-bold sm:text-xl">
-          {fmtEGP(opening)} − {fmtEGP(projectBalance)} ={" "}
-          {projectChange > 0 ? "زيادة" : projectChange < 0 ? "نقص" : "بدون تغيير"}
-          {projectChange === 0 ? null : ` ${fmtEGP(Math.abs(projectChange))}`}
+          {fmtEGP(opening)} − {fmtEGP(projectBalance)}
         </p>
         <p className="mt-2 text-sm text-muted-foreground">
           {projectChange > 0
@@ -422,44 +554,23 @@ function OverviewPage() {
 
         <p className="mt-5 text-sm font-medium">توزيع الفرق</p>
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">أرباح البيع</p>
-            <p className="mt-1 text-sm font-semibold text-primary">{fmtEGP(s.grossProfitAll)}</p>
-          </div>
-          <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">إيرادات أخرى</p>
-            <p className="mt-1 text-sm font-semibold text-primary">{fmtEGP(s.otherIncomeAll)}</p>
-          </div>
-          <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">سلف</p>
-            <p className="mt-1 text-sm font-semibold text-destructive">
-              {salf === 0 ? fmtEGP(0) : `−${fmtEGP(salf)}`}
-            </p>
-          </div>
-          <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">اموال خارجه أخرى</p>
-            <p className="mt-1 text-sm font-semibold text-destructive">
-              {otherExpenses === 0 ? fmtEGP(0) : `−${fmtEGP(otherExpenses)}`}
-            </p>
-          </div>
-          <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">بضاعة التالف</p>
-            <p className="mt-1 text-sm font-semibold text-destructive">
-              {s.damageCostAll === 0 ? fmtEGP(0) : `−${fmtEGP(s.damageCostAll)}`}
-            </p>
-          </div>
-          <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">فروق أخرى (بضاعة وحركة قديمة)</p>
-            <p
-              className={`mt-1 text-sm font-semibold ${
-                changeResidual < 0 ? "text-destructive" : "text-primary"
-              }`}
+          {distCards.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              onClick={() => openDistDetail(c.key)}
+              className="cursor-pointer rounded-lg border p-3 text-start transition-colors hover:border-primary/60 hover:bg-accent/40"
             >
-              {changeResidual === 0
-                ? fmtEGP(0)
-                : `${changeResidual < 0 ? "−" : "+"}${fmtEGP(Math.abs(changeResidual))}`}
-            </p>
-          </div>
+              <p className="text-xs text-muted-foreground">{c.label}</p>
+              <p
+                className={`mt-1 text-sm font-semibold ${
+                  c.tone === "in" ? "text-primary" : c.tone === "out" ? "text-destructive" : ""
+                }`}
+              >
+                {c.text}
+              </p>
+            </button>
+          ))}
         </div>
 
         {projectChange !== 0 ? (
@@ -477,6 +588,36 @@ function OverviewPage() {
           </div>
         ) : null}
       </div>
+
+      <Dialog open={distDetail !== null} onOpenChange={(open) => !open && setDistDetail(null)}>
+        <DialogContent dir="rtl" className="max-h-[80vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{distDetail?.title}</DialogTitle>
+            <DialogDescription>كل العمليات اللي جابت الرقم ده (كل الفترات).</DialogDescription>
+          </DialogHeader>
+          {distDetail && distDetail.rows.length === 0 ? (
+            <p className="py-4 text-sm text-muted-foreground">مفيش عمليات.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {distDetail?.rows.map((r, i) => (
+                <div key={i}>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-sm text-muted-foreground">{r.label}</span>
+                    <span
+                      className={`text-sm font-semibold ${
+                        r.tone === "in" ? "text-primary" : r.tone === "out" ? "text-destructive" : ""
+                      }`}
+                    >
+                      {r.value < 0 ? `−${fmtEGP(Math.abs(r.value))}` : fmtEGP(r.value)}
+                    </span>
+                  </div>
+                  {r.note ? <p className="text-xs text-muted-foreground">{r.note}</p> : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* رصيد المشروع */}
       <div className="rounded-2xl border bg-card p-6 sm:p-8">
