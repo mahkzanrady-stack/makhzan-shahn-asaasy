@@ -11,6 +11,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { DeliveryStats } from "@/components/delivery-stats";
 import { fmtEGP, periodStart, PERIOD_LABELS, type Period } from "@/lib/dafter";
@@ -68,6 +75,9 @@ type LegacyGoods = {
 
 type Tone = "in" | "out" | undefined;
 
+type DistKey = "grossProfit" | "otherIncome" | "salf" | "otherExpenses" | "damage" | "residual";
+type DistRow = { label: string; value: number; tone?: "in" | "out"; note?: string };
+
 const fmtQty = (n: number) => new Intl.NumberFormat("ar-EG-u-nu-latn", { maximumFractionDigits: 2 }).format(n);
 
 function SummaryCard({
@@ -119,6 +129,7 @@ function OverviewPage() {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  const [distDetail, setDistDetail] = useState<{ title: string; rows: DistRow[] } | null>(null);
 
   const { data: settings } = useQuery({
     queryKey: ["user_settings", user.id],
@@ -408,9 +419,7 @@ function OverviewPage() {
           {fmtEGP(projectChange)}
         </p>
         <p className="mt-3 text-lg font-bold sm:text-xl">
-          {fmtEGP(opening)} − {fmtEGP(projectBalance)} ={" "}
-          {projectChange > 0 ? "زيادة" : projectChange < 0 ? "نقص" : "بدون تغيير"}
-          {projectChange === 0 ? null : ` ${fmtEGP(Math.abs(projectChange))}`}
+          {fmtEGP(opening)} − {fmtEGP(projectBalance)}
         </p>
         <p className="mt-2 text-sm text-muted-foreground">
           {projectChange > 0
