@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { InstallAppButton } from "@/components/install-app-button";
 import { BrandLogo } from "@/components/brand-logo";
 
 export const Route = createFileRoute("/")({
@@ -20,9 +19,6 @@ export const Route = createFileRoute("/")({
 function Index() {
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-background px-4 text-center">
-      <div className="absolute left-4 top-4">
-        <InstallAppButton />
-      </div>
       <BrandLogo className="w-56 sm:w-64" />
       <h1 className="sr-only">Dafter</h1>
       <p className="mt-3 max-w-md text-muted-foreground">

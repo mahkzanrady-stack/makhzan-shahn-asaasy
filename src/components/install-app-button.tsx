@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, Share, PlusSquare, MoreVertical } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -13,7 +14,7 @@ type BeforeInstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
-type Mode = "hidden" | "native" | "ios" | "desktop";
+type Mode = "hidden" | "instructions" | "native" | "ios";
 
 function isStandalone() {
   if (typeof window === "undefined") return false;
@@ -27,22 +28,26 @@ function isStandalone() {
 function detectPlatform() {
   const ua = navigator.userAgent;
   const iOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  const safari = /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(ua);
-  const desktop = !/Android|iPad|iPhone|iPod|Mobile/i.test(ua);
-  return { iOS, safari, desktop };
+  return { iOS };
 }
 
-export function InstallAppButton({ className }: { className?: string }) {
+export function InstallAppButton({
+  className,
+  onVisibilityChange,
+}: {
+  className?: string;
+  onVisibilityChange?: (visible: boolean) => void;
+}) {
   const [mode, setMode] = useState<Mode>("hidden");
   const [prompt, setPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    if (isStandalone() || localStorage.getItem("app-installed") === "1") return;
+    if (isStandalone()) return;
 
-    const { iOS, safari, desktop } = detectPlatform();
+    const { iOS } = detectPlatform();
     if (iOS) setMode("ios");
-    else if (desktop && safari) setMode("desktop");
+    else setMode("instructions");
 
     const onPrompt = (e: Event) => {
       e.preventDefault();
@@ -50,7 +55,6 @@ export function InstallAppButton({ className }: { className?: string }) {
       setMode("native");
     };
     const onInstalled = () => {
-      localStorage.setItem("app-installed", "1");
       setMode("hidden");
       setOpen(false);
     };
@@ -66,6 +70,10 @@ export function InstallAppButton({ className }: { className?: string }) {
     };
   }, []);
 
+  useEffect(() => {
+    onVisibilityChange?.(mode !== "hidden");
+  }, [mode, onVisibilityChange]);
+
   if (mode === "hidden") return null;
 
   async function handleClick() {
@@ -74,7 +82,6 @@ export function InstallAppButton({ className }: { className?: string }) {
       const { outcome } = await prompt.userChoice;
       setPrompt(null);
       if (outcome === "accepted") {
-        localStorage.setItem("app-installed", "1");
         setMode("hidden");
       }
       return;
@@ -86,24 +93,17 @@ export function InstallAppButton({ className }: { className?: string }) {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={handleClick}
-        className={
-          className ??
-          "inline-flex shrink-0 items-center gap-2 rounded-lg border border-input bg-background px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent"
-        }
-      >
+      <Button type="button" onClick={handleClick} size="sm" className={className}>
         <Download className="h-4 w-4 shrink-0" />
-        ثبّت التطبيق
-      </button>
+        تثبيت التطبيق
+      </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent dir="rtl" className="text-right">
           <DialogHeader>
-            <DialogTitle className="text-right">تثبيت التطبيق</DialogTitle>
+            <DialogTitle className="text-right">تثبيت تطبيق Dafter</DialogTitle>
             <DialogDescription className="text-right">
-              خطوات بسيطة لإضافة التطبيق كأيقونة على جهازك.
+              ثبّت Dafter كأيقونة على الشاشة الرئيسية لفتحه بسهولة.
             </DialogDescription>
           </DialogHeader>
 
@@ -130,16 +130,44 @@ export function InstallAppButton({ className }: { className?: string }) {
               </li>
               <li className="flex items-center gap-2">
                 <PlusSquare className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <span>2. اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</span>
+                <span>2. اختر «إضافة إلى الشاشة الرئيسية» أو «تثبيت».</span>
               </li>
               <li className="flex items-center gap-2">
                 <span className="text-muted-foreground">3.</span>
-                <span>وافق على التثبيت — هيفتح بعد كده كتطبيق مستقل.</span>
+                <span>وافق على الإضافة — ستظهر أيقونة Dafter على جهازك.</span>
               </li>
             </ol>
           )}
         </DialogContent>
       </Dialog>
+    </>
+  );
+}
+
+export function InstallShortcutBanner() {
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <>
+      <div aria-hidden="true" className={visible ? "h-16" : "hidden"} />
+      <div className={visible ? "fixed inset-x-0 top-0 z-50 border-b border-sidebar-border bg-sidebar text-sidebar-foreground shadow-sm" : "hidden"}>
+        <div className="mx-auto flex min-h-16 w-full max-w-6xl items-center gap-3 px-3 py-2 sm:px-6">
+          <img
+            src="/icons/icon-192.png"
+            alt=""
+            aria-hidden="true"
+            className="h-10 w-10 shrink-0 rounded-lg object-contain"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-sidebar-foreground">ثبّت تطبيق Dafter</p>
+            <p className="truncate text-xs text-sidebar-foreground/70">للوصول السريع من أيقونة التطبيق على الشاشة الرئيسية</p>
+          </div>
+          <InstallAppButton
+            className="shrink-0 bg-sidebar-primary px-3 text-sidebar-primary-foreground hover:bg-sidebar-primary/90"
+            onVisibilityChange={setVisible}
+          />
+        </div>
+      </div>
     </>
   );
 }

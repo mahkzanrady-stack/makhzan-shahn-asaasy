@@ -5,3 +5,4 @@
 - [x] Match operations and shipping-zone accordions to the agents list, and remove rate management from the agents overview
 - [x] Add the Dafter logo across public/auth/app surfaces and match header/sidebar colors to its blue and turquoise palette
 - [x] Soften the Dafter palette after confirming the preferred color, typography, and layout direction
+- [x] Add a persistent Add to Home Screen banner with the Dafter icon, hidden only in the installed shortcut

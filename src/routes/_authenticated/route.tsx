@@ -5,7 +5,6 @@ import { Home, Package, Users, LogOut, Menu, MessageSquare, Boxes, ClipboardList
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { InstallAppButton } from "@/components/install-app-button";
 import { BrandLogo } from "@/components/brand-logo";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -67,9 +66,6 @@ function AuthenticatedLayout() {
         <div className="border-b border-sidebar-border px-5 py-5">
           <BrandLogo compact lightText />
           <p className="text-xs text-sidebar-foreground/55">حسابات ومخازن ببساطة</p>
-          <div className="mt-3">
-            <InstallAppButton />
-          </div>
         </div>
         {navLinks()}
         <div className="border-t border-sidebar-border p-3">
@@ -114,7 +110,6 @@ function AuthenticatedLayout() {
             </SheetContent>
           </Sheet>
           <BrandLogo compact lightText className="min-w-0 flex-1" imageClassName="h-8 w-10" />
-          <InstallAppButton />
         </header>
 
         <div className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-7 lg:p-8">
