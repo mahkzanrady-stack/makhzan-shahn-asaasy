@@ -22,7 +22,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Filter, Plus, Search, Trash2 } from "lucide-react";
+import { Filter, Package, Plus, Search, Trash2 } from "lucide-react";
+import { AccordionCard, EmptyState, ListToolbar, StatusPill } from "@/components/data-cards";
 import { toast } from "sonner";
 import { fmtDate, fmtEGP, SALE_PARTY_KINDS } from "@/lib/dafter";
 import { FormField, MovementTypePicker } from "@/components/dafter";
@@ -695,40 +696,26 @@ function OperationsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-2xl font-bold">العمليات</h2>
-        <Button size="lg" onClick={startNew}>
-          <Plus className="ml-2 h-4 w-4" />
-          عملية جديدة
-        </Button>
-      </div>
+      <h1 className="text-2xl font-bold">العمليات</h1>
 
       {/* أرشيف العمليات */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-3">
-          <CardTitle className="text-lg">أرشيف العمليات</CardTitle>
-          <Button
-            variant={activeFilterCount > 0 ? "default" : "outline"}
-            size="icon"
-            aria-label="فلتر"
-            title="فلتر"
-            onClick={() => setFiltersOpen((v) => !v)}
-          >
-            <Filter className="h-4 w-4" />
+      <AccordionCard icon={<Package className="size-4" />} title="العمليات" subtitle={`${filtered.length} عملية`} defaultOpen>
+        <div className="flex justify-end">
+          <Button size="sm" onClick={startNew}>
+            <Plus className="ml-1 h-4 w-4" />
+            عملية جديدة
           </Button>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {filtersOpen && (
-            <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
-              <div className="relative">
-                <Search className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  className="pr-9"
-                  placeholder="ابحث بالنوع أو الطرف أو المنتج أو الملاحظات..."
-                  value={fSearch}
-                  onChange={(e) => setFSearch(e.target.value)}
-                />
-              </div>
+        </div>
+        <ListToolbar
+          search={fSearch}
+          onSearch={setFSearch}
+          placeholder="ابحث بالنوع أو الطرف أو المنتج أو الملاحظات..."
+          filterCount={activeFilterCount - (fSearch.trim() ? 1 : 0)}
+          filtersOpen={filtersOpen}
+          onToggleFilters={() => setFiltersOpen((v) => !v)}
+          resultCount={filtered.length}
+          onClear={clearFilters}
+        >
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <FormField label="نوع العملية">
                   <Select value={fType} onValueChange={setFType}>
@@ -840,78 +827,40 @@ function OperationsPage() {
                   <Input value={fReference} onChange={(e) => setFReference(e.target.value)} />
                 </FormField>
               </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-xs text-muted-foreground">
-                  النتائج: {fmtQty(filtered.length)} عملية
-                </span>
-                <Button variant="outline" size="sm" onClick={clearFilters}>
-                  مسح الفلاتر
-                </Button>
-              </div>
-            </div>
-          )}
+        </ListToolbar>
 
-          {filtered.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              {(operations ?? []).length === 0
-                ? "لا توجد عمليات بعد — اضغط «عملية جديدة» للبدء"
-                : "لا توجد عمليات مطابقة للفلاتر"}
-            </p>
+          {!operations ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">جاري التحميل...</p>
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              title={(operations ?? []).length === 0 ? "لا توجد عمليات بعد" : "لا توجد عمليات مطابقة"}
+              hint={(operations ?? []).length === 0 ? "اضغط «عملية جديدة» للبدء." : "جرّب تعديل البحث أو مسح الفلاتر."}
+            />
           ) : (
-            <div className="overflow-x-auto rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>رقم</TableHead>
-                    <TableHead>التاريخ</TableHead>
-                    <TableHead>النوع</TableHead>
-                    <TableHead>الطرف</TableHead>
-                    <TableHead>الإجمالي</TableHead>
-                    <TableHead>المدفوع</TableHead>
-                    <TableHead>المتبقي</TableHead>
-                    <TableHead>الحالة</TableHead>
-                    <TableHead />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filtered.map((o) => (
-                    <TableRow
-                      key={o.id}
-                      className="cursor-pointer"
-                      onClick={() => setDetailId(o.id)}
-                    >
-                      <TableCell>#{o.operation_no}</TableCell>
-                      <TableCell className="whitespace-nowrap">{fmtDate(o.occurred_at)}</TableCell>
-                      <TableCell>{ALL_OP_LABELS[o.type] ?? o.type}</TableCell>
-                      <TableCell>{o.beneficiaries?.name ?? "—"}</TableCell>
-                      <TableCell>{fmtEGP(Number(o.total_amount))}</TableCell>
-                      <TableCell className="text-chart-2">{fmtEGP(Number(o.paid_amount))}</TableCell>
-                      <TableCell className="text-destructive">
-                        {fmtEGP(Number(o.remaining_amount ?? 0))}
-                      </TableCell>
-                      <TableCell>{STATUS_LABELS[o.status] ?? o.status}</TableCell>
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        {o.status === "active" && (
-                          <div className="flex gap-1">
-                            {!["purchase_return", "opening_balance"].includes(o.type) && (
-                              <Button size="sm" variant="ghost" onClick={() => startEdit(o)}>
-                                تعديل
-                              </Button>
-                            )}
-                            <Button size="sm" variant="ghost" onClick={() => cancelOperation(o.id)}>
-                              إلغاء
-                            </Button>
-                          </div>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+            <div className="divide-y divide-border">
+              {filtered.map((o) => (
+                <div key={o.id} className="grid gap-3 py-4 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                  <div className="min-w-0 space-y-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="shrink-0 text-sm font-bold" dir="ltr">#{o.operation_no}</span>
+                      <span className="min-w-0 truncate font-bold text-secondary">{ALL_OP_LABELS[o.type] ?? o.type}</span>
+                      <StatusPill tone={o.status === "active" ? "success" : o.status === "cancelled" ? "danger" : "muted"}>{STATUS_LABELS[o.status] ?? o.status}</StatusPill>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                      <p className="text-xs text-muted-foreground">{fmtDate(o.occurred_at)} · {o.beneficiaries?.name ?? "—"}</p>
+                      <p className="text-sm font-bold text-secondary">{fmtEGP(Number(o.total_amount))}</p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-1 sm:flex sm:flex-wrap">
+                    <Button size="sm" variant="outline" className="min-w-0" onClick={() => setDetailId(o.id)}>التفاصيل</Button>
+                    {o.status === "active" && !["purchase_return", "opening_balance"].includes(o.type) && <Button size="sm" variant="ghost" onClick={() => startEdit(o)}>تعديل</Button>}
+                    {o.status === "active" && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => cancelOperation(o.id)}>إلغاء</Button>}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
-        </CardContent>
-      </Card>
+      </AccordionCard>
 
       {/* نموذج عملية جديدة */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>

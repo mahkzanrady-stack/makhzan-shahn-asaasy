@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { ReceiptStatusPicker, ReceiptBadge, MarkReceivedButton, type ReceiptStatus } from "@/components/return-receipt";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -8,12 +9,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { Undo2 } from "lucide-react";
+import { AccordionCard, AccordionList, CardField, DetailGrid, EmptyState } from "@/components/data-cards";
 import { fmtEGP, fmtDate } from "@/lib/dafter";
 import { ORDER_STATUS, dafterRpc, newKey, selectCls, useOrders, useProductNames, useProgress, useRefreshAll } from "@/lib/delivery";
 
-type Ret = { id: string; return_no: number; occurred_at: string; orders?: { order_no: number }; source: string; return_value: number; return_shipping: number; agent_shipping_share: number };
+export type Ret = { id: string; return_no: number; occurred_at: string; orders?: { order_no: number; beneficiaries?: { name: string } | null } | null; agents?: { name: string } | null; notes?: string | null; source: string; return_value: number; return_shipping: number; agent_shipping_share: number; receipt_status?: string };
 
-export function AgentReturns({ agentId, history }: { agentId: string; history: Ret[] }) {
+export function AgentReturns({ agentId, history, hideHistory }: { agentId: string; history: Ret[]; hideHistory?: boolean }) {
   const { data: orders } = useOrders();
   const { data: pnames } = useProductNames();
   const refresh = useRefreshAll();
@@ -26,6 +29,7 @@ export function AgentReturns({ agentId, history }: { agentId: string; history: R
   const [manualValue, setManualValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  const [receipt, setReceipt] = useState<ReceiptStatus | "">("");
   const keyRef = useRef(newKey());
 
   const agentOrders = (orders ?? []).filter((o) => o.agent_id === agentId && !["new", "postponed", "assigned", "cancelled"].includes(o.status));
@@ -54,6 +58,7 @@ export function AgentReturns({ agentId, history }: { agentId: string; history: R
   async function submit() {
     if (!order) { toast.error("اختار الطلب"); return; }
     const items = rows.map((r) => ({ order_item_id: r.order_item_id, quantity: Number(qty[r.order_item_id] || 0), avail: r.avail })).filter((i) => i.quantity > 0);
+    if (!receipt) { toast.error("حدد حالة المرتجع: تم استلامه أم لا"); return; }
     if (!items.length) { toast.error("حدد كمية مرتجعة واحدة على الأقل"); return; }
     if (items.some((i) => i.quantity > i.avail)) { toast.error("الكمية المرتجعة أكبر من القابلة للإرجاع"); return; }
     const rs = Number(retShip || 0), as = Number(agentShare || 0);
@@ -69,10 +74,10 @@ export function AgentReturns({ agentId, history }: { agentId: string; history: R
     try {
       await dafterRpc("dafter_create_return", {
         p_order_id: order.id, p_source: source, p_items: items.map(({ order_item_id, quantity }) => ({ order_item_id, quantity })),
-        p_idempotency_key: keyRef.current, p_return_shipping: rs, p_agent_shipping_share: as, p_notes: notes || null, p_return_value: manual,
+        p_idempotency_key: keyRef.current, p_return_shipping: rs, p_agent_shipping_share: as, p_notes: notes || null, p_return_value: manual, p_receipt_status: receipt,
       });
       toast.success("تم اعتماد المرتجع");
-      keyRef.current = newKey(); setOpen(false); setQty({}); setRetShip("0"); setAgentShare("0"); setNotes(""); setManualValue("");
+      keyRef.current = newKey(); setOpen(false); setQty({}); setRetShip("0"); setAgentShare("0"); setNotes(""); setManualValue(""); setReceipt("");
       refresh();
     } catch { /* toast */ } finally { setBusy(false); }
   }
@@ -125,15 +130,11 @@ export function AgentReturns({ agentId, history }: { agentId: string; history: R
                   </TableBody>
                 </Table>
               </div>
+              <ReceiptStatusPicker value={receipt} onChange={setReceipt} />
               <Button variant="outline" size="sm" onClick={() => setQty(Object.fromEntries(rows.map((r) => [r.order_item_id, String(Math.max(0, r.avail))])))}>مرتجع كلي (كل المتاح)</Button>
               <div className="rounded-md border p-3 space-y-2">
-                <Label>شحن على الراسل (تعويض المندوب عن محاولة تسليم لم تتم)</Label>
-                <p className="text-xs text-muted-foreground">الأصل: الشحن يُستحق على المسلَّم فقط. لو فيه تقصير من الراسل، حدد تعويض المندوب — يُخصم مما عليه.{orderShip ? ` أجرة شحن الطلب: ${fmtEGP(orderShip)}` : ""}</p>
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" variant={Number(retShip) === 0 ? "default" : "outline"} onClick={() => setRetShip("0")}>بدون</Button>
-                  <Button type="button" size="sm" variant="outline" disabled={!orderShip} onClick={() => setRetShip(String(orderShip))}>أجرة كاملة</Button>
-                  <Button type="button" size="sm" variant="outline" disabled={!orderShip} onClick={() => setRetShip(String(orderShip / 2))}>نص أجرة</Button>
-                </div>
+                <Label>شحن على الراسل (تعويض يدوي للمندوب حسب الاتفاق)</Label>
+                <p className="text-xs text-muted-foreground">مبلغ استثنائي منفصل عن الشحن العادي، يُكتب يدويًا فقط عندما يكون السبب من جانبنا. اتركه صفر لو لا يوجد.{orderShip ? ` (للمرجع فقط: الشحن العادي لهذا الطلب ${fmtEGP(orderShip)})` : ""}</p>
                 <div className="grid gap-3 sm:grid-cols-3">
                   <div><Label className="text-xs">المبلغ (أو حسب الاتفاق)</Label><Input type="number" min={0} value={retShip} onChange={(e) => setRetShip(e.target.value)} /></div>
                   <div><Label className="text-xs">ما يتحمله المندوب منه</Label><Input type="number" min={0} value={agentShare} onChange={(e) => setAgentShare(e.target.value)} /></div>
@@ -153,24 +154,43 @@ export function AgentReturns({ agentId, history }: { agentId: string; history: R
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader><CardTitle>سجل المرتجعات</CardTitle></CardHeader>
-        <CardContent className="overflow-x-auto">
-          <Table>
-            <TableHeader><TableRow><TableHead>رقم</TableHead><TableHead>التاريخ</TableHead><TableHead>الطلب</TableHead><TableHead>المصدر</TableHead><TableHead>القيمة</TableHead><TableHead>شحن المرتجع</TableHead><TableHead>على المندوب</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {history.map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell>#{r.return_no}</TableCell><TableCell>{fmtDate(r.occurred_at)}</TableCell><TableCell>#{r.orders?.order_no}</TableCell>
-                  <TableCell>{r.source === "custody" ? "من العهدة" : "بعد التسليم"}</TableCell>
-                  <TableCell>{fmtEGP(r.return_value)}</TableCell><TableCell>{fmtEGP(r.return_shipping)}</TableCell><TableCell>{fmtEGP(r.agent_shipping_share)}</TableCell>
-                </TableRow>
-              ))}
-              {!history.length && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">لا توجد مرتجعات</TableCell></TableRow>}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      {!hideHistory && (
+        <div className="space-y-3">
+          <h3 className="text-lg font-bold">سجل المرتجعات</h3>
+          <ReturnsHistory rows={history} />
+        </div>
+      )}
     </div>
+  );
+}
+
+/** سجل المرتجعات بنفس أسلوب الـAccordion المستخدم في الاستلامات والطلبات */
+export function ReturnsHistory({ rows, showAgent }: { rows: Ret[]; showAgent?: boolean }) {
+  if (!rows.length) return <EmptyState title="لا توجد مرتجعات" />;
+  return (
+    <AccordionList>
+      {rows.map((r) => (
+        <AccordionCard
+          key={r.id}
+          icon={<Undo2 className="size-4" />}
+          title={`مرتجع #${r.return_no} · طلب #${r.orders?.order_no ?? "—"}`}
+          subtitle={`${fmtDate(r.occurred_at)} · ${r.source === "custody" ? "من العهدة" : "بعد التسليم"}${showAgent && r.agents?.name ? ` · ${r.agents.name}` : ""}`}
+          badge={<ReceiptBadge status={r.receipt_status} />}
+          value={fmtEGP(r.return_value)}
+          actions={r.receipt_status === "pending_receipt" ? <MarkReceivedButton returnId={r.id} /> : undefined}
+        >
+          <DetailGrid>
+            {showAgent && <CardField label="المندوب">{r.agents?.name ?? "—"}</CardField>}
+            <CardField label="الطلب">#{r.orders?.order_no ?? "—"}</CardField>
+            {r.orders?.beneficiaries?.name ? <CardField label="العميل">{r.orders.beneficiaries.name}</CardField> : null}
+            <CardField label="المصدر">{r.source === "custody" ? "من العهدة" : "بعد التسليم"}</CardField>
+            <CardField label="قيمة المرتجع">{fmtEGP(r.return_value)}</CardField>
+            <CardField label="شحن المرتجع">{fmtEGP(r.return_shipping)}</CardField>
+            <CardField label="على المندوب">{fmtEGP(r.agent_shipping_share)}</CardField>
+            {r.notes ? <CardField label="ملاحظات" className="col-span-2">{r.notes}</CardField> : null}
+          </DetailGrid>
+        </AccordionCard>
+      ))}
+    </AccordionList>
   );
 }

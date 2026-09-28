@@ -12,7 +12,7 @@ import { LEDGER_TYPE, ORDER_STATUS, balanceLabel, dafterRpc, newKey, useOrders, 
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
-type Preview = { carried_balance: number; orders_value: number; orders_shipping: number; returns_value: number; returns_full_value?: number; returns_partial_value?: number; returns_shipping: number; sender_shipping_total?: number; agent_return_shipping_share?: number; adjustments_total: number; discounts_total?: number; penalties_total?: number; manual_adjustments_total?: number; other_settlements_total?: number; payments_total: number; payments_in_total?: number; payments_out_total?: number; entries_count: number; total_due: number };
+type Preview = { net_operations_value?: number; gross_value?: number; shipping_total?: number; legacy_total?: number; carried_balance: number; orders_value: number; orders_shipping: number; returns_value: number; returns_full_value?: number; returns_partial_value?: number; returns_shipping: number; sender_shipping_total?: number; agent_return_shipping_share?: number; adjustments_total: number; discounts_total?: number; penalties_total?: number; manual_adjustments_total?: number; other_settlements_total?: number; payments_total: number; payments_in_total?: number; payments_out_total?: number; entries_count: number; total_due: number; pending_returns_value?: number; pending_returns_count?: number; pending_hold_value?: number; collectible_due?: number };
 type Closing = { id: string; closing_no: number; occurred_at: string; total_due: number; settled_amount: number; remaining_balance: number; carried_balance?: number; reversed_at?: string | null; reversal_reason?: string | null };
 type DetailRow = { id: string; entry_type: string; amount: number; description: string | null; occurred_at: string };
 
@@ -64,6 +64,15 @@ export function AgentClosing({ agentId, history }: { agentId: string; history: C
 
   const eligible = (orders ?? []).filter((o) => o.agent_id === agentId && o.settlement_status === "due");
   const ids = [...sel].filter((id) => eligible.some((o) => o.id === id)).sort();
+  // صافي كل طلب المفتوح للتقفيل (من قاعدة البيانات)
+  const { data: fin } = useQuery({
+    queryKey: ["order_financials", agentId],
+    queryFn: async () => {
+      const { data, error } = await db.from("order_financials").select("order_id, open_net").eq("agent_id", agentId);
+      if (error) throw error;
+      return new Map<string, { open_net: number }>((data ?? []).map((r: { order_id: string; open_net: number }) => [r.order_id, r]));
+    },
+  });
 
   // المعاينة محسوبة بالكامل في قاعدة البيانات، والاعتماد يعيد الحساب من جديد
   const { data: pv } = useQuery({
@@ -80,8 +89,8 @@ export function AgentClosing({ agentId, history }: { agentId: string; history: C
     queryKey: ["closing_open_items", agentId],
     queryFn: async () => {
       const { data, error } = await db.from("agent_ledger").select("id, entry_type, amount, description, occurred_at, user_id")
-        .eq("agent_id", agentId).is("closing_id", null)
-        .in("entry_type", ["discount", "penalty", "adjustment", "settlement", "payment_in", "payment_out"])
+        .eq("agent_id", agentId).is("closing_id", null).is("superseded_at", null)
+        .in("entry_type", ["discount", "penalty", "adjustment", "settlement", "payment_in", "payment_out", "sender_shipping"])
         .order("occurred_at", { ascending: true });
       if (error) throw error;
       return (data ?? []) as { id: string; entry_type: string; amount: number; description: string | null; occurred_at: string; user_id: string | null }[];
@@ -89,12 +98,14 @@ export function AgentClosing({ agentId, history }: { agentId: string; history: C
   });
 
   const due = Number(pv?.total_due ?? 0);
+  const hold = Number(pv?.pending_hold_value ?? 0);
+  const collectible = due > 0 ? Math.max(0, Number(pv?.collectible_due ?? due)) : Math.abs(due);
   const s = Number(settled || 0);
 
   async function submit() {
     // التحقق النهائي (المبلغ أكبر من المستحق / لا يوجد ما يُقفَّل / طلب غير مؤهل) يتم في قاعدة البيانات وتظهر رسالتها كما هي
     if (!Number.isFinite(s)) { toast.error("المبلغ المسدد غير صحيح"); return; }
-    if (!confirm(`تأكيد التقفيل؟ المستحق ${fmtEGP(Math.abs(due))} — المسدد ${fmtEGP(s)}`)) return;
+    if (!confirm(`تأكيد التقفيل؟ المطلوب تحصيله ${fmtEGP(collectible)} — المسدد ${fmtEGP(s)}`)) return;
     setBusy(true);
     try {
       await dafterRpc("dafter_create_closing", { p_agent_id: agentId, p_order_ids: ids, p_settled_amount: s, p_idempotency_key: keyRef.current, p_notes: notes || null });
@@ -105,21 +116,20 @@ export function AgentClosing({ agentId, history }: { agentId: string; history: C
   }
 
   const n = (v: number | undefined) => Number(v ?? 0);
+  // الرقم الأساسي = صافي العمليات (قيمة المسلَّم − الشحن). القيمة الإجمالية والشحن تفاصيل للعرض فقط
   const rowsPv: [string, number][] = pv ? [
     ["رصيد مُرحّل من تقفيلات سابقة", n(pv.carried_balance)],
-    ["قيمة الطلبات", n(pv.orders_value)],
-    ["شحن الطلبات (للمندوب)", n(pv.orders_shipping)],
-    ["قيمة المرتجعات الكلية", n(pv.returns_full_value)],
-    ["قيمة المرتجعات الجزئية", n(pv.returns_partial_value)],
-    ["شحن على الراسل (مستحق للمندوب)", n(pv.sender_shipping_total)],
-    ["حصة المندوب من شحن المرتجع", n(pv.agent_return_shipping_share)],
+    ["صافي عمليات التوصيل", n(pv.net_operations_value)],
+    ["قيود سابقة (نموذج قديم)", n(pv.legacy_total)],
+    ["مرتجعات بعد التسليم / فروق مرتجع", n(pv.returns_value)],
+    ["شحن على الراسل (يدوي — مستحق للمندوب)", n(pv.sender_shipping_total)],
     ["خصومات", n(pv.discounts_total)],
     ["غرامات", n(pv.penalties_total)],
     ["تعديلات مالية", n(pv.manual_adjustments_total)],
     ["تسويات أخرى", n(pv.other_settlements_total)],
     ["تحصيلات من المندوب", n(pv.payments_in_total)],
     ["مدفوعات للمندوب", n(pv.payments_out_total)],
-  ].filter(([k, v]) => v !== 0 || k === "قيمة الطلبات") as [string, number][] : [];
+  ].filter(([k, v]) => v !== 0 || k === "صافي عمليات التوصيل") as [string, number][] : [];
 
   return (
     <div className="space-y-6">
@@ -127,18 +137,20 @@ export function AgentClosing({ agentId, history }: { agentId: string; history: C
         <CardHeader><CardTitle>تقفيل جديد</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">اختار الطلبات المستحقة. يمكن تقفيل جزء وترك الباقي لاحقًا. الخصومات والغرامات والتحصيلات غير المقفلة تدخل تلقائيًا.</p>
+          {n(pv?.pending_returns_count) > 0 && <p className="rounded-md border border-dashed bg-chart-4/10 p-2 text-sm">مرتجعات قيد الاستلام (معلّقة، خارج هذا التقفيل): <b>{n(pv?.pending_returns_count)}</b> · {fmtEGP(n(pv?.pending_returns_value))} — تدخل تقفيلًا لاحقًا بعد استلامها.</p>}
           <div className="overflow-x-auto">
             <Table>
               <TableHeader><TableRow>
                 <TableHead><input type="checkbox" checked={eligible.length > 0 && ids.length === eligible.length} onChange={(e) => setSel(e.target.checked ? new Set(eligible.map((o) => o.id)) : new Set())} /></TableHead>
-                <TableHead>رقم</TableHead><TableHead>التاريخ</TableHead><TableHead>المستفيد</TableHead><TableHead>المنطقة</TableHead><TableHead>الحالة</TableHead><TableHead>القيمة</TableHead>
+                <TableHead>رقم</TableHead><TableHead>التاريخ</TableHead><TableHead>المستفيد</TableHead><TableHead>المنطقة</TableHead><TableHead>الحالة</TableHead><TableHead>الصافي المفتوح</TableHead>
               </TableRow></TableHeader>
               <TableBody>
                 {eligible.map((o) => (
                   <TableRow key={o.id}>
                     <TableCell><input type="checkbox" checked={sel.has(o.id)} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} /></TableCell>
                     <TableCell>#{o.order_no}</TableCell><TableCell>{fmtDate(o.occurred_at)}</TableCell><TableCell>{o.beneficiaries?.name}</TableCell>
-                    <TableCell>{o.delivery_zones?.name}</TableCell><TableCell>{ORDER_STATUS[o.status]}</TableCell><TableCell>{fmtEGP(o.total_amount)}</TableCell>
+                    <TableCell>{o.delivery_zones?.name}</TableCell><TableCell>{ORDER_STATUS[o.status]}</TableCell>
+                    <TableCell><b>{fmtEGP(Number(fin?.get(o.id)?.open_net ?? 0))}</b> <span className="text-xs text-muted-foreground">(منتجات {fmtEGP(o.total_amount)})</span></TableCell>
                   </TableRow>
                 ))}
                 {!eligible.length && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">لا توجد طلبات مستحقة للتقفيل</TableCell></TableRow>}
@@ -147,12 +159,22 @@ export function AgentClosing({ agentId, history }: { agentId: string; history: C
           </div>
           {pv && (
             <div className="rounded-md border p-4 text-sm">
+              {n(pv.gross_value) !== 0 && (
+                <p className="mb-2 rounded bg-muted px-2 py-1 text-xs text-muted-foreground">
+                  تفاصيل: قيمة المنتجات المسلّمة {fmtEGP(n(pv.gross_value))} − الشحن {fmtEGP(n(pv.shipping_total))} = صافي {fmtEGP(n(pv.net_operations_value))}
+                </p>
+              )}
               {rowsPv.map(([k, v]) => (
                 <div key={k} className="flex justify-between border-b py-1 last:border-0"><span>{k}</span><span>{v >= 0 ? "+" : "−"} {fmtEGP(Math.abs(v))}</span></div>
               ))}
               <div className="mt-2 flex justify-between text-base font-bold">
-                <span>إجمالي المستحق</span><span>{fmtEGP(Math.abs(due))} — {due > 0 ? "عليه (يسدده لنا)" : due < 0 ? "له (نسدده له)" : "متزن"}</span>
+                <span>صافي المستحق</span><span>{fmtEGP(Math.abs(due))} — {due > 0 ? "عليه (يسدده لنا)" : due < 0 ? "له (نسدده له)" : "متزن"}</span>
               </div>
+              {hold > 0 && due > 0 && (<>
+                <div className="flex justify-between py-1 text-muted-foreground"><span>مرتجع معلّق ما زال مع المندوب (لا يُحصَّل الآن)</span><span>− {fmtEGP(hold)}</span></div>
+                <div className="flex justify-between text-base font-bold"><span>المطلوب تحصيله الآن</span><span>{fmtEGP(collectible)}</span></div>
+                <p className="text-xs text-muted-foreground">قيمة المرتجع المعلّق تبقى رصيدًا مُرحّلًا وتُسوّى تلقائيًا عند استلامه.</p>
+              </>)}
             </div>
           )}
           {!!openItems?.length && (

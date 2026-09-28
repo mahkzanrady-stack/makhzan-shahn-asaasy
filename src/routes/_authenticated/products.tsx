@@ -5,11 +5,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { MobileCards, CardItem, CardHead, CardField, CardValues, CardValue } from "@/components/data-cards";
+import { EmptyState, StatusPill } from "@/components/data-cards";
+import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
-import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Boxes, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { fmtEGP } from "@/lib/dafter";
 
@@ -81,6 +81,24 @@ function ProductsPage() {
     for (const r of summary ?? []) if (r.product_id) m.set(r.product_id, r);
     return m;
   }, [summary]);
+
+  // قيمة البضاعة من المصدر الموحد product_stock_value (نفس مصدر لوحة التحكم)
+  const { data: valueRows } = useQuery({
+    queryKey: ["product_stock_value"],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("product_stock_value")
+        .select("product_id, name, total_qty, stock_value, is_negative, negative_deviation_value, purchase_price, warehouse_qty, custody_qty")
+        .limit(5000);
+      if (error) throw error;
+      return (data ?? []) as { product_id: string; stock_value: number }[];
+    },
+  });
+  const stockValue = useMemo(() => {
+    const m = new Map<string, { product_id: string; stock_value: number }>();
+    for (const r of valueRows ?? []) m.set(r.product_id, r);
+    return m;
+  }, [valueRows]);
 
   const filtered = (rows ?? []).filter((p) =>
     !search.trim() ? true : `${p.name} ${p.unit} ${p.notes ?? ""}`.includes(search.trim()),
@@ -220,70 +238,77 @@ function ProductsPage() {
         />
       </div>
 
-      <Card>
-        <CardContent className="p-0">
-          {filtered.length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">
-              لا يوجد منتجات — اضغط «منتج جديد» للبدء
-            </p>
-          ) : (
-            <MobileCards>
-              {filtered.map((p) => {
-                const s = stock.get(p.id);
-                const n = (v: unknown) => Number(v ?? 0);
-                const balance = n(s?.total_qty ?? p.opening_stock);
-                return (
-                  <CardItem key={p.id}>
-                    <CardHead
-                      title={p.name}
-                      subtitle={<span dir="ltr">{p.id.slice(0, 8)}</span>}
-                      trailing={
-                        <div className="flex gap-1">
-                          <Button variant="ghost" size="icon" onClick={() => openEdit(p)}>
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="icon" onClick={() => remove(p)}>
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
-                        </div>
-                      }
-                    />
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                      <span><span className="text-xs text-muted-foreground">شراء: </span>{fmtEGP(Number(p.purchase_price ?? 0))}</span>
-                      <span><span className="text-xs text-muted-foreground">بيع: </span>{fmtEGP(Number(p.sale_price ?? 0))}</span>
-                      <span className="text-xs text-muted-foreground">وحدة: {p.unit}</span>
-                    </div>
-                    <CardValues>
-                      <CardValue label="رصيد أول المدة">{fmtQty(Number(p.opening_stock))}</CardValue>
-                      <CardValue label="داخل"><span className="text-chart-2">{fmtQty(n(s?.in_qty))}</span></CardValue>
-                      <CardValue label="خارج"><span className="text-destructive">{fmtQty(n(s?.out_qty))}</span></CardValue>
-                      <CardValue label="مرتجع">{fmtQty(n(s?.returned_qty))}</CardValue>
-                      <CardValue label="تالف">{fmtQty(n(s?.damaged_qty))}</CardValue>
-                      <CardValue label="تسويات">{fmtQty(n(s?.adjustment_qty))}</CardValue>
-                      <CardValue label="المخزن">{fmtQty(n(s?.warehouse_qty ?? p.opening_stock))}</CardValue>
-                      <CardValue label="عهدة المناديب">{fmtQty(n(s?.custody_qty))}</CardValue>
-                      <CardValue label="إجمالي المخزون">
-                        <span className={balance <= 0 ? "text-destructive" : ""}>
-                          {fmtQty(balance)}{balance <= 0 ? " — خلص" : ""}
-                        </span>
-                      </CardValue>
-                      <CardValue label="قيمة البضاعة الآن">{fmtEGP(Math.max(balance, 0) * Number(p.purchase_price ?? 0))}</CardValue>
-                    </CardValues>
-                    <CardField label="الحالة">
-                      <button
-                        onClick={() => toggleActive(p)}
-                        className={p.is_active ? "text-sm text-chart-2" : "text-sm text-muted-foreground"}
-                      >
-                        {p.is_active ? "فعّال" : "موقوف"}
+      {!rows ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">جاري التحميل...</p>
+      ) : filtered.length === 0 ? (
+        <EmptyState title={rows.length ? "لا توجد منتجات مطابقة" : "لا يوجد منتجات"} hint={rows.length ? "جرّب كلمة بحث أخرى." : "اضغط «منتج جديد» للبدء."} icon={<Boxes className="size-5" />} />
+      ) : (
+        <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {filtered.map((p) => {
+            const s = stock.get(p.id);
+            const n = (v: unknown) => Number(v ?? 0);
+            const balance = n(s?.total_qty ?? p.opening_stock);
+            const movement: [string, number, string?][] = [
+              ["أول المدة", n(p.opening_stock)],
+              ["داخل", n(s?.in_qty), "text-chart-2"],
+              ["خارج", n(s?.out_qty), "text-destructive"],
+              ["مرتجع", n(s?.returned_qty)],
+              ["تالف", n(s?.damaged_qty)],
+              ["تسويات", n(s?.adjustment_qty)],
+            ];
+            return (
+              <article key={p.id} className={cn("flex flex-col rounded-3xl border border-border bg-card", !p.is_active && "opacity-70")}>
+                <header className="flex items-start gap-3 px-5 pt-5">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-accent text-primary"><Boxes className="size-5" /></span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-base font-bold">{p.name}</h3>
+                    <div className="mt-1 flex items-center gap-2">
+                      <button onClick={() => toggleActive(p)} title="تغيير الحالة">
+                        <StatusPill tone={p.is_active ? "success" : "muted"}>{p.is_active ? "فعّال" : "موقوف"}</StatusPill>
                       </button>
-                    </CardField>
-                  </CardItem>
-                );
-              })}
-            </MobileCards>
-          )}
-        </CardContent>
-      </Card>
+                      <span className="text-xs text-muted-foreground">الوحدة: {p.unit}</span>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0">
+                    <Button variant="ghost" size="icon" aria-label="تعديل" onClick={() => openEdit(p)}><Pencil className="h-4 w-4" /></Button>
+                    <Button variant="ghost" size="icon" aria-label="حذف" onClick={() => remove(p)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                  </div>
+                </header>
+
+                <div className="mx-5 mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-muted/60 p-4">
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">إجمالي المخزون</p>
+                    <p className={cn("text-2xl font-extrabold leading-tight", balance <= 0 ? "text-destructive" : "text-secondary")}>{fmtQty(balance)}</p>
+                    {balance <= 0 && <p className="text-[11px] font-bold text-destructive">خلص</p>}
+                  </div>
+                  <div className="text-end">
+                    <p className="text-[11px] text-muted-foreground">قيمة البضاعة الآن</p>
+                    <p className="text-lg font-extrabold leading-tight text-primary">{fmtEGP(n(stockValue.get(p.id)?.stock_value))}</p>
+                  </div>
+                  <div className="col-span-2 flex justify-between border-t border-border/70 pt-2 text-xs text-muted-foreground">
+                    <span>المخزن: <b className="text-secondary">{fmtQty(n(s?.warehouse_qty ?? p.opening_stock))}</b></span>
+                    <span>عهدة المناديب: <b className="text-secondary">{fmtQty(n(s?.custody_qty))}</b></span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 px-5 pt-4 text-sm">
+                  <div><p className="text-[11px] text-muted-foreground">سعر الشراء</p><p className="font-bold">{fmtEGP(Number(p.purchase_price ?? 0))}</p></div>
+                  <div className="text-end"><p className="text-[11px] text-muted-foreground">سعر البيع</p><p className="font-bold">{fmtEGP(Number(p.sale_price ?? 0))}</p></div>
+                </div>
+
+                <div className="mt-auto grid grid-cols-3 gap-px overflow-hidden rounded-b-3xl border-t border-border/60 bg-border/60 mt-4">
+                  {movement.map(([l, v, tone]) => (
+                    <div key={l} className="bg-card px-2 py-2.5 text-center">
+                      <p className="text-[11px] text-muted-foreground">{l}</p>
+                      <p className={cn("text-sm font-bold", tone)}>{fmtQty(v)}</p>
+                    </div>
+                  ))}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>

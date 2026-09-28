@@ -1,13 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { InstallAppButton } from "@/components/install-app-button";
+import { BrandLogo } from "@/components/brand-logo";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Peniatahtia | الصفحة الرئيسية" },
-      { name: "description", content: "سجّل الدخول أو أنشئ حسابًا جديدًا للبدء." },
-      { property: "og:title", content: "Peniatahtia" },
+      { title: "Dafter | حسابات ومخازن ببساطة" },
+      { name: "description", content: "Dafter لإدارة الحسابات والمخازن والطلبات بسهولة." },
+      { property: "og:title", content: "Dafter | حسابات ومخازن ببساطة" },
       { property: "og:description", content: "سجّل الدخول أو أنشئ حسابًا جديدًا للبدء." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -22,7 +23,8 @@ function Index() {
       <div className="absolute left-4 top-4">
         <InstallAppButton />
       </div>
-      <h1 className="text-4xl font-bold text-foreground">Peniatahtia</h1>
+      <BrandLogo className="w-56 sm:w-64" />
+      <h1 className="sr-only">Dafter</h1>
       <p className="mt-3 max-w-md text-muted-foreground">
         مرحبًا بك! سجّل الدخول إلى حسابك أو أنشئ حسابًا جديدًا للبدء.
       </p>

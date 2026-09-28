@@ -12,13 +12,14 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { BrandLogo } from "@/components/brand-logo";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "تسجيل الدخول | Peniatahtia" },
+      { title: "تسجيل الدخول وإنشاء حساب | Dafter" },
       { name: "description", content: "سجّل الدخول إلى حسابك أو أنشئ حسابًا جديدًا." },
-      { property: "og:title", content: "تسجيل الدخول | Peniatahtia" },
+      { property: "og:title", content: "تسجيل الدخول وإنشاء حساب | Dafter" },
       { property: "og:description", content: "سجّل الدخول إلى حسابك أو أنشئ حسابًا جديدًا." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -86,10 +87,11 @@ function AuthPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <Card className="w-full max-w-md">
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
+      <Card className="w-full max-w-md border-primary/15 shadow-lg">
         <CardHeader className="text-center">
-          <CardTitle className="text-2xl">مرحبًا بك</CardTitle>
+          <BrandLogo className="mx-auto mb-4 w-44" />
+          <CardTitle className="text-2xl">مرحبًا بك في Dafter</CardTitle>
           <CardDescription>سجّل الدخول إلى حسابك أو أنشئ حسابًا جديدًا</CardDescription>
         </CardHeader>
         <CardContent>

@@ -6,9 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { MobileCards, CardItem, CardHead, CardField, CardValues, CardValue } from "@/components/data-cards";
+import { MobileCards, CardItem, CardHead, CardField, CardValues, CardValue, AccordionCard, AccordionList, DetailGrid, EmptyState, ListToolbar, StatusPill } from "@/components/data-cards";
 import { Label } from "@/components/ui/label";
-import { Plus, Trash2, Upload } from "lucide-react";
+import { ClipboardList, Plus, Trash2, Upload } from "lucide-react";
 import { OrdersImport } from "@/components/orders-import";
 import { PartyQuickAdd } from "@/components/party-quick-add";
 import { OrderReturnReceive } from "@/components/order-return-receive";
@@ -42,6 +42,7 @@ function OrdersPage() {
   const [status, setStatus] = useState("");
   const [agentF, setAgentF] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [actOrder, setActOrder] = useState<Order | null>(null);
   const [deliverOrder, setDeliverOrder] = useState<Order | null>(null);
@@ -60,50 +61,68 @@ function OrdersPage() {
         <h1 className="text-2xl font-bold">الطلبات</h1>
         <div className="flex gap-2"><Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="ml-1 h-4 w-4" />استيراد</Button><Button onClick={() => setCreateOpen(true)}><Plus className="ml-1 h-4 w-4" />طلب جديد</Button></div>
       </div>
-      <Card>
-        <CardContent className="grid gap-3 pt-6 sm:grid-cols-3">
-          <Input placeholder="بحث برقم الطلب أو المستفيد أو المنطقة" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select className={selectCls} value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">كل الحالات</option>
-            {Object.entries(ORDER_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            <option value="due">مستحق للتقفيل</option><option value="closed">مغلق / تمت تسويته</option>
-          </select>
-          <select className={selectCls} value={agentF} onChange={(e) => setAgentF(e.target.value)}>
-            <option value="">كل المناديب</option>
-            {(agents ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardContent className="pt-6">
-          <MobileCards>
-            {filtered.map((o) => (
-              <CardItem key={o.id}>
-                <CardHead
-                  title={`#${o.order_no}`}
-                  subtitle={fmtDate(o.occurred_at)}
-                  trailing={<span className="font-medium">{fmtEGP(o.total_amount)}</span>}
-                />
+      <ListToolbar
+        search={q}
+        onSearch={setQ}
+        placeholder="بحث برقم الطلب أو المستفيد أو المنطقة أو المندوب"
+        filterCount={[status, agentF].filter(Boolean).length}
+        filtersOpen={filtersOpen}
+        onToggleFilters={() => setFiltersOpen((v) => !v)}
+        resultCount={filtered.length}
+        onClear={() => { setStatus(""); setAgentF(""); setQ(""); }}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5"><Label>الحالة</Label>
+            <select className={selectCls} value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">كل الحالات</option>
+              {Object.entries(ORDER_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              <option value="due">مستحق للتقفيل</option><option value="closed">مغلق / تمت تسويته</option>
+            </select></div>
+          <div className="space-y-1.5"><Label>المندوب</Label>
+            <select className={selectCls} value={agentF} onChange={(e) => setAgentF(e.target.value)}>
+              <option value="">كل المناديب</option>
+              {(agents ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select></div>
+        </div>
+      </ListToolbar>
+      {!orders ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">جاري التحميل...</p>
+      ) : !filtered.length ? (
+        <EmptyState title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"} hint={orders.length ? "جرّب تعديل البحث أو مسح الفلاتر." : "اضغط «طلب جديد» أو «استيراد» للبدء."} />
+      ) : (
+        <AccordionList>
+          {filtered.map((o) => (
+            <AccordionCard
+              key={o.id}
+              icon={<ClipboardList className="size-4" />}
+              title={`#${o.order_no} · ${o.beneficiaries?.name ?? "—"}`}
+              subtitle={`${fmtDate(o.occurred_at)} · ${o.delivery_zones?.name ?? "—"}`}
+              badge={<StatusPill tone={o.return_state && o.return_state !== "none" ? "danger" : o.status === "delivered" ? "success" : "muted"}>{ORDER_STATUS[o.status]}</StatusPill>}
+              value={fmtEGP(o.total_amount)}
+              actions={
+                <>
+                  <Button size="sm" variant="outline" onClick={() => setActOrder(o)}>إجراء</Button>
+                  {["received", "partially_delivered", "returned_partial"].includes(o.status) && (
+                    <Button size="sm" onClick={() => setDeliverOrder(o)}>تسليم</Button>
+                  )}
+                </>
+              }
+            >
+              <DetailGrid>
                 <CardField label="المستفيد">{o.beneficiaries?.name}</CardField>
                 <CardField label="المنطقة">{o.delivery_zones?.name}</CardField>
                 <CardField label="المندوب">{o.agents?.name ?? "—"}</CardField>
+                <CardField label="الإجمالي">{fmtEGP(o.total_amount)}</CardField>
                 <CardField label="الحالة">
                   {ORDER_STATUS[o.status]}{o.is_postponed && o.status !== "postponed" ? " · مؤجل" : ""}
                   {o.return_state && o.return_state !== "none" ? <span className="block text-xs text-destructive">{RETURN_STATE[o.return_state]}</span> : null}
                 </CardField>
                 <CardField label="التقفيل">{SETTLE_STATUS[o.settlement_status]}</CardField>
-                <div className="flex gap-1 pt-1">
-                  <Button size="sm" variant="outline" onClick={() => setActOrder(o)}>إجراء</Button>
-                  {["received", "partially_delivered", "returned_partial"].includes(o.status) && (
-                    <Button size="sm" onClick={() => setDeliverOrder(o)}>تسليم</Button>
-                  )}
-                </div>
-              </CardItem>
-            ))}
-            {!filtered.length && <p className="py-6 text-center text-sm text-muted-foreground">لا توجد طلبات</p>}
-          </MobileCards>
-        </CardContent>
-      </Card>
+              </DetailGrid>
+            </AccordionCard>
+          ))}
+        </AccordionList>
+      )}
 
       <OrdersImport open={importOpen} onClose={() => setImportOpen(false)} />
       <CreateOrder open={createOpen} onClose={() => setCreateOpen(false)} zones={zones ?? []} />

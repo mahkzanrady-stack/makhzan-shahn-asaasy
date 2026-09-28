@@ -86,6 +86,13 @@ export type Database = {
             foreignKeyName: "agent_adjustments_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "agent_adjustments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -136,6 +143,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "agent_closing_entries_ledger_entry_id_fkey"
+            columns: ["ledger_entry_id"]
+            isOneToOne: true
+            referencedRelation: "shipping_costs"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "agent_closing_entries_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
@@ -180,7 +194,14 @@ export type Database = {
           {
             foreignKeyName: "agent_closing_items_order_id_fkey"
             columns: ["order_id"]
-            isOneToOne: true
+            isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "agent_closing_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -201,9 +222,11 @@ export type Database = {
           closing_no: number
           created_at: string
           discounts_total: number
+          gross_value: number
           id: string
           idempotency_key: string
           manual_adjustments_total: number
+          net_operations_value: number
           notes: string | null
           occurred_at: string
           orders_shipping: number
@@ -220,7 +243,9 @@ export type Database = {
           reversal_reason: string | null
           reversed_at: string | null
           reversed_by: string | null
+          sender_shipping_total: number
           settled_amount: number
+          shipping_total: number
           total_due: number
           user_id: string
         }
@@ -231,9 +256,11 @@ export type Database = {
           closing_no?: never
           created_at?: string
           discounts_total?: number
+          gross_value?: number
           id?: string
           idempotency_key: string
           manual_adjustments_total?: number
+          net_operations_value?: number
           notes?: string | null
           occurred_at?: string
           orders_shipping?: number
@@ -250,7 +277,9 @@ export type Database = {
           reversal_reason?: string | null
           reversed_at?: string | null
           reversed_by?: string | null
+          sender_shipping_total?: number
           settled_amount?: number
+          shipping_total?: number
           total_due: number
           user_id: string
         }
@@ -261,9 +290,11 @@ export type Database = {
           closing_no?: never
           created_at?: string
           discounts_total?: number
+          gross_value?: number
           id?: string
           idempotency_key?: string
           manual_adjustments_total?: number
+          net_operations_value?: number
           notes?: string | null
           occurred_at?: string
           orders_shipping?: number
@@ -280,7 +311,9 @@ export type Database = {
           reversal_reason?: string | null
           reversed_at?: string | null
           reversed_by?: string | null
+          sender_shipping_total?: number
           settled_amount?: number
+          shipping_total?: number
           total_due?: number
           user_id?: string
         }
@@ -315,16 +348,22 @@ export type Database = {
           amount: number
           closing_id: string | null
           created_at: string
+          delivery_id: string | null
           description: string | null
           entry_type: Database["public"]["Enums"]["agent_ledger_type"]
+          gross_amount: number | null
           id: string
+          idempotency_key: string | null
           occurred_at: string
           order_id: string | null
           payment_id: string | null
           receipt_id: string | null
           return_id: string | null
           reversal_of: string | null
+          shipping_amount: number | null
           shipping_rate_id: string | null
+          superseded_at: string | null
+          superseded_reason: string | null
           user_id: string
         }
         Insert: {
@@ -333,16 +372,22 @@ export type Database = {
           amount: number
           closing_id?: string | null
           created_at?: string
+          delivery_id?: string | null
           description?: string | null
           entry_type: Database["public"]["Enums"]["agent_ledger_type"]
+          gross_amount?: number | null
           id?: string
+          idempotency_key?: string | null
           occurred_at?: string
           order_id?: string | null
           payment_id?: string | null
           receipt_id?: string | null
           return_id?: string | null
           reversal_of?: string | null
+          shipping_amount?: number | null
           shipping_rate_id?: string | null
+          superseded_at?: string | null
+          superseded_reason?: string | null
           user_id: string
         }
         Update: {
@@ -351,16 +396,22 @@ export type Database = {
           amount?: number
           closing_id?: string | null
           created_at?: string
+          delivery_id?: string | null
           description?: string | null
           entry_type?: Database["public"]["Enums"]["agent_ledger_type"]
+          gross_amount?: number | null
           id?: string
+          idempotency_key?: string | null
           occurred_at?: string
           order_id?: string | null
           payment_id?: string | null
           receipt_id?: string | null
           return_id?: string | null
           reversal_of?: string | null
+          shipping_amount?: number | null
           shipping_rate_id?: string | null
+          superseded_at?: string | null
+          superseded_reason?: string | null
           user_id?: string
         }
         Relationships: [
@@ -391,6 +442,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "agent_closings"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_ledger_delivery_id_fkey"
+            columns: ["delivery_id"]
+            isOneToOne: false
+            referencedRelation: "order_deliveries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_ledger_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
           },
           {
             foreignKeyName: "agent_ledger_order_id_fkey"
@@ -425,6 +490,13 @@ export type Database = {
             columns: ["reversal_of"]
             isOneToOne: false
             referencedRelation: "agent_ledger"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_ledger_reversal_of_fkey"
+            columns: ["reversal_of"]
+            isOneToOne: false
+            referencedRelation: "shipping_costs"
             referencedColumns: ["id"]
           },
           {
@@ -515,6 +587,13 @@ export type Database = {
             foreignKeyName: "agent_payments_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "agent_payments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -573,6 +652,13 @@ export type Database = {
             foreignKeyName: "agent_receipt_items_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "agent_receipt_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -595,6 +681,13 @@ export type Database = {
             columns: ["product_id"]
             isOneToOne: false
             referencedRelation: "inventory_product_summary"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "agent_receipt_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_stock_value"
             referencedColumns: ["product_id"]
           },
           {
@@ -658,6 +751,13 @@ export type Database = {
           zone_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "agent_receipt_orders_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "agent_receipt_orders_order_id_fkey"
             columns: ["order_id"]
@@ -1660,6 +1760,13 @@ export type Database = {
             foreignKeyName: "goods_transactions_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
+            referencedRelation: "product_stock_value"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "goods_transactions_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
             referencedRelation: "products"
             referencedColumns: ["id"]
           },
@@ -1806,6 +1913,13 @@ export type Database = {
             foreignKeyName: "inventory_effects_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "inventory_effects_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -1814,6 +1928,13 @@ export type Database = {
             columns: ["product_id"]
             isOneToOne: false
             referencedRelation: "inventory_product_summary"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "inventory_effects_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_stock_value"
             referencedColumns: ["product_id"]
           },
           {
@@ -1891,6 +2012,13 @@ export type Database = {
             columns: ["product_id"]
             isOneToOne: false
             referencedRelation: "inventory_product_summary"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "money_transactions_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_stock_value"
             referencedColumns: ["product_id"]
           },
           {
@@ -2087,6 +2215,13 @@ export type Database = {
             foreignKeyName: "operation_items_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
+            referencedRelation: "product_stock_value"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "operation_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
             referencedRelation: "products"
             referencedColumns: ["id"]
           },
@@ -2263,6 +2398,13 @@ export type Database = {
             foreignKeyName: "order_deliveries_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -2379,6 +2521,13 @@ export type Database = {
             foreignKeyName: "order_items_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -2387,6 +2536,13 @@ export type Database = {
             columns: ["product_id"]
             isOneToOne: false
             referencedRelation: "inventory_product_summary"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "order_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_stock_value"
             referencedColumns: ["product_id"]
           },
           {
@@ -2472,6 +2628,13 @@ export type Database = {
             foreignKeyName: "order_return_items_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
+            referencedRelation: "product_stock_value"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "order_return_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
             referencedRelation: "products"
             referencedColumns: ["id"]
           },
@@ -2503,11 +2666,18 @@ export type Database = {
           occurred_at: string
           operation_id: string | null
           order_id: string
+          receipt_status: string
+          receive_idempotency_key: string | null
+          received_at: string | null
+          received_by: string | null
           return_no: number
           return_shipping: number
           return_value: number
           source: Database["public"]["Enums"]["return_source"]
           user_id: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
         }
         Insert: {
           agent_id: string
@@ -2520,11 +2690,18 @@ export type Database = {
           occurred_at?: string
           operation_id?: string | null
           order_id: string
+          receipt_status?: string
+          receive_idempotency_key?: string | null
+          received_at?: string | null
+          received_by?: string | null
           return_no?: never
           return_shipping?: number
           return_value: number
           source: Database["public"]["Enums"]["return_source"]
           user_id: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Update: {
           agent_id?: string
@@ -2537,11 +2714,18 @@ export type Database = {
           occurred_at?: string
           operation_id?: string | null
           order_id?: string
+          receipt_status?: string
+          receive_idempotency_key?: string | null
+          received_at?: string | null
+          received_by?: string | null
           return_no?: never
           return_shipping?: number
           return_value?: number
           source?: Database["public"]["Enums"]["return_source"]
           user_id?: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Relationships: [
           {
@@ -2571,6 +2755,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "operations"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_returns_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
           },
           {
             foreignKeyName: "order_returns_order_id_fkey"
@@ -2647,6 +2838,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "order_status_history_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "order_status_history_order_id_fkey"
             columns: ["order_id"]
@@ -2904,6 +3102,13 @@ export type Database = {
             foreignKeyName: "product_opening_stock_history_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
+            referencedRelation: "product_stock_value"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "product_opening_stock_history_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
             referencedRelation: "products"
             referencedColumns: ["id"]
           },
@@ -2950,6 +3155,13 @@ export type Database = {
             columns: ["product_id"]
             isOneToOne: false
             referencedRelation: "inventory_product_summary"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "product_variants_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_stock_value"
             referencedColumns: ["product_id"]
           },
           {
@@ -3889,6 +4101,74 @@ export type Database = {
           },
         ]
       }
+      agent_custody_by_order: {
+        Row: {
+          agent_id: string | null
+          order_id: string | null
+          product_id: string | null
+          qty: number | null
+          user_id: string | null
+          value: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_effects_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agent_balances"
+            referencedColumns: ["agent_id"]
+          },
+          {
+            foreignKeyName: "inventory_effects_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventory_effects_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "inventory_effects_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventory_effects_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_product_summary"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "inventory_effects_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_stock_value"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "inventory_effects_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventory_effects_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       inventory_agent_custody: {
         Row: {
           agent_id: string | null
@@ -3917,6 +4197,13 @@ export type Database = {
             columns: ["product_id"]
             isOneToOne: false
             referencedRelation: "inventory_product_summary"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "inventory_effects_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_stock_value"
             referencedColumns: ["product_id"]
           },
           {
@@ -3965,6 +4252,13 @@ export type Database = {
             foreignKeyName: "inventory_effects_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
+            referencedRelation: "product_stock_value"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "inventory_effects_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
             referencedRelation: "products"
             referencedColumns: ["id"]
           },
@@ -3999,6 +4293,44 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "products_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_financials: {
+        Row: {
+          agent_id: string | null
+          delivered_gross: number | null
+          legacy_effect: number | null
+          net_operations: number | null
+          net_total: number | null
+          open_net: number | null
+          order_id: string | null
+          returns_effect: number | null
+          sender_shipping: number | null
+          shipping: number | null
+          user_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orders_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agent_balances"
+            referencedColumns: ["agent_id"]
+          },
+          {
+            foreignKeyName: "orders_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
@@ -4054,6 +4386,13 @@ export type Database = {
             foreignKeyName: "order_items_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -4068,11 +4407,107 @@ export type Database = {
             foreignKeyName: "order_items_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
+            referencedRelation: "product_stock_value"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "order_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
             referencedRelation: "products"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "order_items_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      product_stock_value: {
+        Row: {
+          custody_qty: number | null
+          is_negative: boolean | null
+          name: string | null
+          negative_deviation_value: number | null
+          product_id: string | null
+          purchase_price: number | null
+          stock_value: number | null
+          total_qty: number | null
+          user_id: string | null
+          warehouse_qty: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "products_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shipping_costs: {
+        Row: {
+          agent_id: string | null
+          id: string | null
+          normal_shipping: number | null
+          occurred_at: string | null
+          order_id: string | null
+          sender_shipping: number | null
+          user_id: string | null
+        }
+        Insert: {
+          agent_id?: string | null
+          id?: string | null
+          normal_shipping?: never
+          occurred_at?: string | null
+          order_id?: string | null
+          sender_shipping?: never
+          user_id?: string | null
+        }
+        Update: {
+          agent_id?: string | null
+          id?: string | null
+          normal_shipping?: never
+          occurred_at?: string | null
+          order_id?: string | null
+          sender_shipping?: never
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_ledger_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agent_balances"
+            referencedColumns: ["agent_id"]
+          },
+          {
+            foreignKeyName: "agent_ledger_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_ledger_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_financials"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "agent_ledger_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_ledger_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
@@ -4197,12 +4632,14 @@ export type Database = {
           p_items: Json
           p_notes?: string
           p_order_id: string
+          p_receipt_status: string
           p_return_shipping?: number
           p_return_value?: number
           p_source: Database["public"]["Enums"]["return_source"]
         }
         Returns: string
       }
+      dafter_entry_active: { Args: { p_id: string }; Returns: boolean }
       dafter_order_action: {
         Args: {
           p_action: string
@@ -4211,6 +4648,41 @@ export type Database = {
           p_postponed_until?: string
         }
         Returns: undefined
+      }
+      dafter_post_delivery_ledger: {
+        Args: { p_delivery_id: string }
+        Returns: string
+      }
+      dafter_post_return_effects: {
+        Args: { p_now: string; p_return_id: string }
+        Returns: undefined
+      }
+      dafter_post_return_ledger: {
+        Args: { p_now: string; p_return_id: string }
+        Returns: undefined
+      }
+      dafter_receive_return: {
+        Args: { p_idempotency_key: string; p_return_id: string }
+        Returns: string
+      }
+      dafter_recompute_settlement: {
+        Args: { p_order_id: string }
+        Returns: undefined
+      }
+      dafter_record_custody_return: {
+        Args: {
+          p_agent_shipping_share?: number
+          p_delivery_items: Json
+          p_delivery_key: string
+          p_notes?: string
+          p_order_id: string
+          p_receipt_status: string
+          p_return_items: Json
+          p_return_key: string
+          p_return_shipping?: number
+          p_return_value?: number
+        }
+        Returns: string
       }
       dafter_record_delivery: {
         Args: {
@@ -4243,9 +4715,26 @@ export type Database = {
         Args: { p_order_id: string; p_reason?: string; p_state: string }
         Returns: undefined
       }
+      dafter_set_sender_shipping: {
+        Args: {
+          p_amount: number
+          p_idempotency_key: string
+          p_notes?: string
+          p_order_id: string
+        }
+        Returns: string
+      }
       dafter_set_shipping_rate: {
         Args: { p_agent_id: string; p_amount: number; p_zone_id: string }
         Returns: string
+      }
+      dafter_void_return: {
+        Args: { p_reason: string; p_return_id: string }
+        Returns: undefined
+      }
+      dafter_void_return_internal: {
+        Args: { p_reason: string; p_return_id: string; p_user: string }
+        Returns: undefined
       }
       get_resume_message: { Args: { _project_id: string }; Returns: string }
       has_role: {
@@ -4276,6 +4765,8 @@ export type Database = {
         | "penalty"
         | "adjustment"
         | "settlement"
+        | "delivery_net"
+        | "sender_shipping"
       agent_payment_direction: "from_agent" | "to_agent"
       app_role: "admin" | "admin_staff" | "user" | "user_staff"
       artifact_action:
@@ -4318,7 +4809,7 @@ export type Database = {
         | "stock_adjustment"
         | "damage"
         | "opening_balance"
-      order_settlement_status: "not_due" | "due" | "closed"
+      order_settlement_status: "not_due" | "due" | "closed" | "held"
       order_status:
         | "new"
         | "postponed"
@@ -4503,6 +4994,8 @@ export const Constants = {
         "penalty",
         "adjustment",
         "settlement",
+        "delivery_net",
+        "sender_shipping",
       ],
       agent_payment_direction: ["from_agent", "to_agent"],
       app_role: ["admin", "admin_staff", "user", "user_staff"],
@@ -4550,7 +5043,7 @@ export const Constants = {
         "damage",
         "opening_balance",
       ],
-      order_settlement_status: ["not_due", "due", "closed"],
+      order_settlement_status: ["not_due", "due", "closed", "held"],
       order_status: [
         "new",
         "postponed",

@@ -16,16 +16,19 @@ export const ORDER_STATUS: Record<string, string> = {
 export const SETTLE_STATUS: Record<string, string> = {
   not_due: "غير مستحق للتقفيل",
   due: "مستحق للتقفيل",
+  held: "محجوز — بانتظار استلام مرتجع",
   closed: "مغلق / تمت تسويته",
 };
 export const AGENT_KIND: Record<string, string> = { individual: "مندوب فردي", company: "شركة شحن" };
 export const LEDGER_TYPE: Record<string, string> = {
-  receipt_value: "قيمة طلب مستلم",
-  receipt_shipping: "شحن طلب",
+  delivery_net: "صافي عملية توصيل",
+  sender_shipping: "شحن على الراسل",
+  receipt_value: "قيمة طلب (نموذج قديم)",
+  receipt_shipping: "شحن طلب (نموذج قديم)",
   return_value: "قيمة مرتجع",
-  return_shipping: "شحن مرتجع",
-  payment_in: "دفعة من المندوب",
-  payment_out: "دفعة للمندوب",
+  return_shipping: "شحن مرتجع (نموذج قديم)",
+  payment_in: "إضافة رصيد",
+  payment_out: "تسوية رصيد",
   discount: "خصم",
   penalty: "غرامة",
   adjustment: "تعديل",
@@ -65,7 +68,7 @@ export type Order = {
   id: string; order_no: number; beneficiary_id: string; zone_id: string; agent_id: string | null;
   status: string; settlement_status: string; is_postponed: boolean; postponed_until: string | null;
   address: string | null; notes: string | null; total_amount: number; occurred_at: string; return_state?: string;
-  beneficiaries?: { name: string } | null; delivery_zones?: { name: string } | null; agents?: { name: string } | null;
+  beneficiaries?: { name: string; phone?: string | null } | null; delivery_zones?: { name: string } | null; agents?: { name: string } | null;
 };
 export type ItemProgress = {
   order_item_id: string; order_id: string; product_id: string; quantity: number; unit_price: number;
@@ -104,7 +107,7 @@ export function useOrders() {
     queryFn: async () => {
       const { data, error } = await db
         .from("orders")
-        .select("*, beneficiaries(name), delivery_zones(name), agents(name)")
+        .select("*, beneficiaries(name, phone), delivery_zones(name), agents(name)")
         .order("order_no", { ascending: false })
         .limit(1000);
       if (error) throw error;

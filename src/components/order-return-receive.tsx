@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
 import { fmtEGP } from "@/lib/dafter";
+import { ReceiptStatusPicker, type ReceiptStatus } from "@/components/return-receipt";
 import { dafterRpc, newKey, useProductNames, useProgress, useRefreshAll, type Order } from "@/lib/delivery";
 
 /**
@@ -23,6 +24,7 @@ export function OrderReturnReceive({ order, mode, onClose }: { order: Order | nu
   const [agentShare, setAgentShare] = useState("0");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
+  const [receipt, setReceipt] = useState<ReceiptStatus | "">("");
   const delKey = useRef(newKey());
   const retKey = useRef(newKey());
 
@@ -34,12 +36,13 @@ export function OrderReturnReceive({ order, mode, onClose }: { order: Order | nu
   const returnedValue = rows.reduce((s, r) => s + retQty(r) * Number(r.unit_price), 0);
 
   function reset() {
-    setQty({}); setCollected(""); setRetShip("0"); setAgentShare("0"); setNotes("");
+    setQty({}); setCollected(""); setRetShip("0"); setAgentShare("0"); setNotes(""); setReceipt("");
     delKey.current = newKey(); retKey.current = newKey();
   }
 
   async function submit() {
     if (!order) return;
+    if (!receipt) { toast.error("حدد حالة المرتجع: تم استلامه أم لا"); return; }
     if (!rows.length) { toast.error("لا توجد قطع بعهدة المندوب لهذا الطلب"); return; }
     const ret = rows.map((r) => ({ order_item_id: r.order_item_id, quantity: retQty(r), avail: r.avail }));
     if (ret.some((i) => i.quantity < 0 || i.quantity > i.avail)) { toast.error("الكمية المرتجعة أكبر من المتاح بالعهدة"); return; }
@@ -61,13 +64,13 @@ export function OrderReturnReceive({ order, mode, onClose }: { order: Order | nu
 
     setBusy(true);
     try {
-      if (delItems.length) {
-        await dafterRpc("dafter_record_delivery", { p_order_id: order.id, p_items: delItems, p_idempotency_key: delKey.current, p_notes: notes || null });
-      }
-      await dafterRpc("dafter_create_return", {
-        p_order_id: order.id, p_source: "custody",
-        p_items: retItems.map(({ order_item_id, quantity }) => ({ order_item_id, quantity })),
-        p_idempotency_key: retKey.current, p_return_shipping: rs, p_agent_shipping_share: as,
+      // التسليم + المرتجع في عملية واحدة: إما ينجحا معًا أو لا يُحفظ شيء
+      await dafterRpc("dafter_record_custody_return", {
+        p_order_id: order.id,
+        p_delivery_items: delItems, p_delivery_key: delKey.current,
+        p_return_items: retItems.map(({ order_item_id, quantity }) => ({ order_item_id, quantity })),
+        p_return_key: retKey.current, p_receipt_status: receipt,
+        p_return_shipping: rs, p_agent_shipping_share: as,
         p_notes: notes || null, p_return_value: manual,
       });
       toast.success(mode === "full" ? "تم استلام المرتجع الكلي" : "تم استلام المرتجع الجزئي");
@@ -103,17 +106,19 @@ export function OrderReturnReceive({ order, mode, onClose }: { order: Order | nu
               <div><Label>المبلغ الذي حصّله المندوب من العميل</Label>
                 <Input type="number" min={0} value={collected} placeholder={String(custodyValue - returnedValue)} onChange={(e) => setCollected(e.target.value)} /></div>
               <div className="self-end text-sm text-muted-foreground">
-                يُخصم من المندوب كقيمة مرتجع: <b>{fmtEGP(collected.trim() === "" ? 0 : Math.max(0, custodyValue - Number(collected)))}</b>
+                صافي ما يخصنا = المحصَّل − الشحن العادي (يُحسب تلقائيًا عند الاعتماد)
               </div>
             </div>
           )}
           <div className="grid gap-3 rounded-md border p-3 sm:grid-cols-3">
-            <div><Label className="text-xs">شحن يستحقه المندوب عن المرتجع</Label><Input type="number" min={0} value={retShip} onChange={(e) => setRetShip(e.target.value)} /></div>
+            <div><Label className="text-xs">شحن على الراسل (يدوي حسب الاتفاق — اتركه صفر لو لا يوجد)</Label><Input type="number" min={0} value={retShip} onChange={(e) => setRetShip(e.target.value)} /></div>
             <div><Label className="text-xs">ما يتحمله المندوب منه</Label><Input type="number" min={0} value={agentShare} onChange={(e) => setAgentShare(e.target.value)} /></div>
             <div><Label className="text-xs">ملاحظات</Label><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
           </div>
-          <p className="text-xs text-muted-foreground">القطع المرتجعة ترجع للمخزن، والباقي يُسجَّل تسليمًا للعميل ويخرج من عهدة المندوب، وتُزال علامة «لم يتم استلامه» تلقائيًا.</p>
-          <Button disabled={busy || !rows.length} onClick={submit}>اعتماد</Button>
+          <p className="text-xs text-muted-foreground">الشحن العادي يُخصم تلقائيًا مرة واحدة مع أول تسليم. شحن على الراسل مبلغ منفصل لا يُحسب تلقائيًا.</p>
+          <p className="text-xs text-muted-foreground">القطع المرتجعة ترجع للمخزن عند استلامها فقط، والباقي يُسجَّل تسليمًا للعميل ويخرج من عهدة المندوب، وتُزال علامة «لم يتم استلامه» تلقائيًا.</p>
+          <ReceiptStatusPicker value={receipt} onChange={setReceipt} />
+          <Button disabled={busy || !rows.length || !receipt} onClick={submit}>اعتماد</Button>
         </div>
       </DialogContent>
     </Dialog>

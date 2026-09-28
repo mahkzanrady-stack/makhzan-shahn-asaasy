@@ -17,6 +17,7 @@ const HIST_SOURCE: Record<string, string> = { create_order: "إنشاء الطل
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AgentReturns } from "@/components/agent-returns";
 import { AgentClosing } from "@/components/agent-closing";
+import { AgentProfileSections } from "@/components/agent-profile-sections";
 
 export const Route = createFileRoute("/_authenticated/agent/$agentId")({
   head: () => ({
@@ -45,7 +46,7 @@ function useAgentData(agentId: string) {
     queryKey: ["agent_account", agentId],
     queryFn: async () => {
       const [led, rec, ret, clo, cus, pay, adj, itm, ror, rit, dlv, rat, his] = await Promise.all([
-        db.from("agent_ledger").select("*").eq("agent_id", agentId).order("occurred_at", { ascending: true }),
+        db.from("agent_ledger").select("*, agent_payments!agent_ledger_payment_id_fkey(notes)").eq("agent_id", agentId).is("superseded_at", null).order("occurred_at", { ascending: true }),
         db.from("agent_receipts").select("*").eq("agent_id", agentId).order("occurred_at", { ascending: false }),
         db.from("order_returns").select("*, orders(order_no)").eq("agent_id", agentId).order("occurred_at", { ascending: false }),
         db.from("agent_closings").select("*").eq("agent_id", agentId).order("occurred_at", { ascending: false }),
@@ -156,6 +157,7 @@ function AgentAccount() {
       ...o,
       products: (data?.items ?? []).filter((i) => i.order_id === o.id).map((i) => `${pName(i.product_id)} × ${i.quantity}`).join("، "),
       shipping: (data?.receiptOrders ?? []).filter((r) => r.order_id === o.id).reduce((s, r) => s + Number(r.shipping_amount), 0),
+      net: led.filter((l) => l.entry_type === "delivery_net").reduce((s, l) => s + Number(l.amount), 0),
       paid: -led.filter((l) => l.entry_type === "payment_in").reduce((s, l) => s + Number(l.amount), 0),
       remaining: led.reduce((s, l) => s + Number(l.amount), 0),
       returned: (data?.returns ?? []).filter((r: { order_id: string }) => r.order_id === o.id).reduce((s: number, r: { return_value: number }) => s + Number(r.return_value), 0),
@@ -164,134 +166,9 @@ function AgentAccount() {
   });
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold">{agent.name}</h1>
-          <p className="text-sm text-muted-foreground">{AGENT_KIND[agent.kind]} {agent.phone ? `· ${agent.phone}` : ""} · {agent.is_active ? "نشط" : "موقوف"}</p>
-          <p className="text-xs text-muted-foreground">ID: {agent.id}</p>
-        </div>
-        <Link to="/agents" className="text-sm text-primary">← كل المناديب</Link>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="الرصيد الحالي" value={`${fmtEGP(Math.abs(balance))} — ${balanceLabel(balance)}`} />
-        <Stat label="إجمالي عليه (مدين)" value={fmtEGP(on)} />
-        <Stat label="إجمالي له (دائن)" value={fmtEGP(off)} />
-        <Stat label="طلبات مفتوحة / مسلّمة" value={`${myOrders.filter((o) => o.settlement_status !== "closed" && o.status !== "cancelled").length} / ${myOrders.filter((o) => o.status === "delivered").length}`} />
-      </div>
-
-      <Tabs defaultValue="overview" dir="rtl">
-        <TabsList className="flex h-auto flex-wrap">
-          <TabsTrigger value="overview">نظرة عامة</TabsTrigger>
-          <TabsTrigger value="info">البيانات الأساسية</TabsTrigger>
-          <TabsTrigger value="orders">الطلبات</TabsTrigger>
-          <TabsTrigger value="receipts">الاستلامات</TabsTrigger>
-          <TabsTrigger value="custody">العهدة</TabsTrigger>
-          <TabsTrigger value="delivered">التسليم</TabsTrigger>
-          <TabsTrigger value="returns">المرتجعات</TabsTrigger>
-          <TabsTrigger value="money">التحصيلات</TabsTrigger>
-          <TabsTrigger value="discounts">الخصومات</TabsTrigger>
-          <TabsTrigger value="penalties">الغرامات</TabsTrigger>
-          <TabsTrigger value="adjustments">التعديلات</TabsTrigger>
-          <TabsTrigger value="shipping">الشحن</TabsTrigger>
-          <TabsTrigger value="closing">التقفيل</TabsTrigger>
-          <TabsTrigger value="settlements">التسويات</TabsTrigger>
-          <TabsTrigger value="ledger">كشف الحساب</TabsTrigger>
-          <TabsTrigger value="history">السجل</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="info"><AgentInfo agent={agent} rates={data?.rates ?? []} /></TabsContent>
-        <TabsContent value="orders"><OrdersTable rows={orderRows} /></TabsContent>
-        <TabsContent value="delivered"><DeliveriesList rows={data?.deliveries ?? []} pName={(id) => pName(itemProduct.get(id) ?? id)} /></TabsContent>
-
-        <TabsContent value="receipts"><ReceiptsList receipts={data?.receipts ?? []} orders={data?.receiptOrders ?? []} items={data?.receiptItems ?? []} orderNo={orderNo} pName={pName} /></TabsContent>
-
-        <TabsContent value="custody">
-          <Card>
-            <CardHeader><CardTitle>العهدة الحالية (بضاعة مع المندوب)</CardTitle></CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader><TableRow><TableHead>المنتج</TableHead><TableHead>الكمية</TableHead><TableHead>سعر البيع</TableHead><TableHead>القيمة</TableHead></TableRow></TableHeader>
-                <TableBody>
-                  {(data?.custody ?? []).map(([pid, q]) => {
-                    const price = Number(products?.get(pid)?.sale_price ?? 0);
-                    return (
-                      <TableRow key={pid}><TableCell>{products?.get(pid)?.name ?? pid}</TableCell><TableCell>{q}</TableCell><TableCell>{fmtEGP(price)}</TableCell><TableCell>{fmtEGP(price * q)}</TableCell></TableRow>
-                    );
-                  })}
-                  {!!data?.custody.length && (
-                    <TableRow className="font-bold">
-                      <TableCell>الإجمالي</TableCell>
-                      <TableCell>{data.custody.reduce((s, [, q]) => s + q, 0)}</TableCell>
-                      <TableCell />
-                      <TableCell>{fmtEGP(data.custody.reduce((s, [pid, q]) => s + Number(products?.get(pid)?.sale_price ?? 0) * q, 0))}</TableCell>
-                    </TableRow>
-                  )}
-                  {!data?.custody.length && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">لا توجد بضاعة بعهدته</TableCell></TableRow>}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="returns"><AgentReturns agentId={agentId} history={data?.returns ?? []} /></TabsContent>
-
-        <TabsContent value="money" className="space-y-4">
-          <Card className="max-w-xl">
-            <CardHeader><CardTitle>حركة مالية جديدة</CardTitle></CardHeader>
-            <CardContent className="space-y-3">
-              <select className={selectCls} value={kind} onChange={(e) => setKind(e.target.value)}>
-                <option value="payment_from">دفعة من المندوب (تحصيل)</option>
-                <option value="payment_to">دفعة للمندوب</option>
-                <option value="discount">خصم (يقلل ما عليه)</option>
-                <option value="penalty">غرامة (تزيد ما عليه)</option>
-                <option value="adjustment">تعديل (يزيد ما عليه)</option>
-                <option value="settlement_plus">تسوية أخرى (تزيد ما عليه)</option>
-                <option value="settlement_minus">تسوية أخرى (تقلل ما عليه)</option>
-              </select>
-              <Input type="number" min={0} placeholder="المبلغ" value={amount} onChange={(e) => setAmount(e.target.value)} />
-              <Input placeholder={kind.startsWith("payment") ? "ملاحظات (اختياري)" : "السبب (مطلوب)"} value={reason} onChange={(e) => setReason(e.target.value)} />
-              <div><Label className="text-xs">طلب مرتبط (اختياري)</Label>
-                <select className={selectCls} value={relOrder} onChange={(e) => setRelOrder(e.target.value)}>
-                  <option value="">بدون</option>
-                  {myOrders.map((o) => <option key={o.id} value={o.id}>#{o.order_no} — {o.beneficiaries?.name}</option>)}
-                </select>
-              </div>
-              <Button disabled={busy} onClick={submitMove}>اعتماد الحركة</Button>
-            </CardContent>
-          </Card>
-          <LedgerTable title="التحصيلات والدفعات" rows={ledgerRows} types={["payment_in", "payment_out"]} source={source} />
-        </TabsContent>
-
-        <TabsContent value="discounts"><LedgerTable title="الخصومات" rows={ledgerRows} types={["discount"]} source={source} /></TabsContent>
-        <TabsContent value="penalties"><LedgerTable title="الغرامات" rows={ledgerRows} types={["penalty"]} source={source} /></TabsContent>
-        <TabsContent value="adjustments" className="space-y-4">
-          <LedgerTable title="التعديلات اليدوية" rows={ledgerRows} types={["adjustment"]} source={source} />
-          <LedgerTable title="التسويات الأخرى" rows={ledgerRows} types={["settlement"]} source={source} />
-        </TabsContent>
-        <TabsContent value="shipping"><LedgerTable title="الشحن (طلبات ومرتجعات)" rows={ledgerRows} types={["receipt_shipping", "return_shipping"]} source={source} /></TabsContent>
-
-        <TabsContent value="overview">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {Object.entries(ORDER_STATUS).map(([k, v]) => <Stat key={k} label={`طلبات: ${v}`} value={String(myOrders.filter((o) => o.status === k).length)} />)}
-            <Stat label="قطع بالعهدة" value={String((data?.custody ?? []).reduce((s, [, q]) => s + q, 0))} />
-            <Stat label="قيمة العهدة" value={fmtEGP((data?.custody ?? []).reduce((s, [pid, q]) => s + Number(products?.get(pid)?.sale_price ?? 0) * q, 0))} />
-            <Stat label="عدد الاستلامات / التسليمات" value={`${data?.receipts.length ?? 0} / ${data?.deliveries.length ?? 0}`} />
-            <Stat label="عدد المرتجعات / التقفيلات" value={`${data?.returns.length ?? 0} / ${data?.closings.length ?? 0}`} />
-            <Stat label="آخر تقفيل" value={data?.closings[0] ? `#${data.closings[0].closing_no} · ${fmtDate(data.closings[0].occurred_at)}` : "—"} />
-            <Stat label="آخر حركة بالحساب" value={ledgerRows.length ? fmtDate(ledgerRows[ledgerRows.length - 1]!.occurred_at) : "—"} />
-          </div>
-        </TabsContent>
-
-        <TabsContent value="settlements"><SettlementsTable rows={data?.closings ?? []} /></TabsContent>
-
-        <TabsContent value="history"><HistoryTable rows={data?.history ?? []} /></TabsContent>
-
-        <TabsContent value="closing"><AgentClosing agentId={agentId} history={data?.closings ?? []} /></TabsContent>
-
-        <TabsContent value="ledger"><LedgerTable title="كشف الحساب (كل الحركات)" rows={ledgerRows} source={source} showTypeFilter /></TabsContent>
-      </Tabs>
+    <div className="mx-auto max-w-3xl space-y-4">
+      <Link to="/agents" className="text-xs font-bold text-primary">→ كل المناديب</Link>
+      <AgentProfileSections agent={agent} orders={orderRows} rates={data?.rates ?? []} ledger={data?.ledger ?? []} closings={data?.closings ?? []} />
     </div>
   );
 }
@@ -396,13 +273,13 @@ function OrdersTable({ rows: all }: { rows: any[] }) {
           <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="إلى تاريخ" />
         </div>
         <Table>
-          <TableHeader><TableRow><TableHead>رقم</TableHead><TableHead>التاريخ</TableHead><TableHead>المستفيد</TableHead><TableHead>المنطقة</TableHead><TableHead>المنتجات</TableHead><TableHead>القيمة</TableHead><TableHead>الشحن</TableHead><TableHead>الحالة</TableHead><TableHead>التسوية</TableHead><TableHead>المدفوع</TableHead><TableHead>المتبقي</TableHead><TableHead>المرتجع</TableHead><TableHead>آخر حركة</TableHead><TableHead>Order ID</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>رقم</TableHead><TableHead>التاريخ</TableHead><TableHead>المستفيد</TableHead><TableHead>المنطقة</TableHead><TableHead>المنتجات</TableHead><TableHead>قيمة المنتجات</TableHead><TableHead>الشحن</TableHead><TableHead>صافي التسليم</TableHead><TableHead>الحالة</TableHead><TableHead>التسوية</TableHead><TableHead>المدفوع</TableHead><TableHead>المتبقي</TableHead><TableHead>المرتجع</TableHead><TableHead>آخر حركة</TableHead><TableHead>Order ID</TableHead></TableRow></TableHeader>
           <TableBody>
             {rows.map((o) => (
               <TableRow key={o.id}>
                 <TableCell>#{o.order_no}</TableCell><TableCell>{fmtDate(o.occurred_at)}</TableCell><TableCell>{o.beneficiaries?.name}</TableCell><TableCell>{o.delivery_zones?.name}</TableCell>
                 <TableCell className="max-w-56 text-xs">{o.products || "—"}</TableCell>
-                <TableCell>{fmtEGP(o.total_amount)}</TableCell><TableCell>{fmtEGP(o.shipping)}</TableCell>
+                <TableCell>{fmtEGP(o.total_amount)}</TableCell><TableCell>{fmtEGP(o.shipping)}</TableCell><TableCell className="font-semibold">{fmtEGP(o.net)}</TableCell>
                 <TableCell>{ORDER_STATUS[o.status]}{o.is_postponed ? " · مؤجل" : ""}</TableCell><TableCell>{SETTLE_STATUS[o.settlement_status]}</TableCell>
                 <TableCell>{fmtEGP(o.paid)}</TableCell><TableCell>{fmtEGP(o.remaining)}</TableCell><TableCell>{fmtEGP(o.returned)}</TableCell>
                 <TableCell>{o.last_move ? fmtDate(o.last_move) : "—"}</TableCell><TableCell className="font-mono text-[10px]">{o.id}</TableCell>
@@ -520,7 +397,7 @@ function ReverseButton({ label, confirm, run }: { label: string; confirm: string
 }
 
 const SETTLE_COLS: [string, string][] = [
-  ["orders_value", "قيمة الطلبات"], ["orders_shipping", "شحن الطلبات"], ["returns_full_value", "مرتجع كلي"], ["returns_partial_value", "مرتجع جزئي"],
+  ["net_operations_value", "صافي العمليات"], ["gross_value", "قيمة المنتجات المسلّمة"], ["shipping_total", "الشحن"], ["sender_shipping_total", "شحن على الراسل"], ["returns_full_value", "مرتجع كلي"], ["returns_partial_value", "مرتجع جزئي"],
   ["returns_shipping", "شحن المرتجعات"], ["discounts_total", "خصومات"], ["penalties_total", "غرامات"], ["manual_adjustments_total", "تسويات يدوية"],
   ["payments_in_total", "تحصيلات"], ["payments_out_total", "مدفوع للمندوب"], ["carried_balance", "رصيد مرحّل"], ["total_due", "الإجمالي المستحق"],
   ["settled_amount", "المُسوّى"], ["remaining_balance", "المتبقي"],

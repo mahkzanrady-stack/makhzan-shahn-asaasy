@@ -1,11 +1,12 @@
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
-import { Home, Package, Users, LogOut, Menu, MessageSquare, Boxes, ClipboardList, Truck, PackageCheck } from "lucide-react";
+import { Home, Package, Users, LogOut, Menu, MessageSquare, Boxes, ClipboardList, Truck, PackageCheck, Undo2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { InstallAppButton } from "@/components/install-app-button";
+import { BrandLogo } from "@/components/brand-logo";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -22,6 +23,7 @@ const NAV = [
   { to: "/operations", label: "العمليات", icon: Package },
   { to: "/orders", label: "الطلبات", icon: ClipboardList },
   { to: "/receipts", label: "الاستلام", icon: PackageCheck },
+  { to: "/returns", label: "المرتجعات", icon: Undo2 },
   { to: "/agents", label: "المناديب والشحن", icon: Truck },
   { to: "/products", label: "المنتجات", icon: Boxes },
   { to: "/suppliers", label: "الموردون", icon: Users },
@@ -63,7 +65,7 @@ function AuthenticatedLayout() {
       {/* القائمة الجانبية — شاشات كبيرة فقط */}
       <aside className="hidden w-60 shrink-0 flex-col border-l border-sidebar-border bg-sidebar md:flex">
         <div className="border-b border-sidebar-border px-5 py-5">
-          <h1 className="text-2xl font-extrabold text-sidebar-foreground">dafter<span className="text-sidebar-primary">.</span></h1>
+          <BrandLogo compact lightText />
           <p className="text-xs text-sidebar-foreground/55">حسابات ومخازن ببساطة</p>
           <div className="mt-3">
             <InstallAppButton />
@@ -96,7 +98,7 @@ function AuthenticatedLayout() {
             </SheetTrigger>
             <SheetContent side="right" className="flex w-64 flex-col border-sidebar-border bg-sidebar p-0 text-sidebar-foreground">
               <div className="border-b border-sidebar-border px-5 py-5">
-                <h1 className="text-2xl font-extrabold text-sidebar-foreground">dafter<span className="text-sidebar-primary">.</span></h1>
+                <BrandLogo compact lightText />
                 <p className="text-xs text-sidebar-foreground/55">حسابات ومخازن ببساطة</p>
               </div>
               {navLinks(() => setMenuOpen(false))}
@@ -111,7 +113,7 @@ function AuthenticatedLayout() {
               </div>
             </SheetContent>
           </Sheet>
-          <h1 className="min-w-0 flex-1 truncate text-xl font-extrabold text-sidebar-foreground">dafter<span className="text-sidebar-primary">.</span></h1>
+          <BrandLogo compact lightText className="min-w-0 flex-1" imageClassName="h-8 w-10" />
           <InstallAppButton />
         </header>
 

@@ -60,8 +60,17 @@ type OperationRow = {
 
 type CashEffect = { amount_delta: number; occurred_at: string };
 type PartyEffect = { kind: "customer_receivable" | "supplier_payable"; amount_delta: number };
-type InventoryEffect = { product_id: string; total_qty: number };
-type ProductRow = { id: string; opening_stock: number; purchase_price: number };
+type StockValueRow = {
+  product_id: string;
+  name: string;
+  total_qty: number;
+  stock_value: number;
+  is_negative: boolean;
+  negative_deviation_value: number;
+  purchase_price: number | null;
+  warehouse_qty: number | null;
+  custody_qty: number | null;
+};
 type LegacyMoney = { direction: "in" | "out"; amount: number; occurred_at: string };
 type LegacyGoods = {
   direction: "in" | "out";
@@ -122,6 +131,57 @@ function SummaryCard({
   );
 }
 
+// رصيد البضاعة الآن — تفصيل لكل منتج من المصدر الموحد product_stock_value (بدون أي إعادة حساب للقيمة)
+function StockBreakdown({ rows, totalQty, totalValue }: { rows: StockValueRow[]; totalQty: number; totalValue: number }) {
+  const list = rows
+    .filter((r) => Number(r.total_qty || 0) !== 0 || Number(r.stock_value || 0) !== 0)
+    .sort((a, b) => Number(b.stock_value || 0) - Number(a.stock_value || 0));
+  return (
+    <section className="rounded-3xl border border-border bg-card">
+      <div className="flex items-center justify-between gap-3 border-b border-border/60 px-5 py-4">
+        <div>
+          <h3 className="text-base font-bold">رصيد البضاعة الآن</h3>
+          <p className="text-xs text-muted-foreground">مخزن + عهدة المناديب · الكمية × سعر الشراء الحالي</p>
+        </div>
+        <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-bold text-muted-foreground">{fmtQty(list.length)} منتج</span>
+      </div>
+      {list.length === 0 ? (
+        <p className="px-5 py-8 text-center text-sm text-muted-foreground">لا توجد بضاعة حاليًا</p>
+      ) : (
+        <ul className="max-h-[26rem] divide-y divide-border/60 overflow-auto">
+          {list.map((r) => {
+            const qty = Number(r.total_qty || 0);
+            return (
+              <li key={r.product_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-secondary">{r.name}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    سعر القطعة: {fmtEGP(Number(r.purchase_price || 0))} · مخزن {fmtQty(Number(r.warehouse_qty || 0))} · عهدة {fmtQty(Number(r.custody_qty || 0))}
+                  </p>
+                </div>
+                <div className="text-end">
+                  <p className={qty < 0 ? "text-sm font-extrabold text-destructive" : "text-sm font-extrabold text-secondary"}>{fmtQty(qty)} قطعة</p>
+                  <p className="text-xs font-semibold text-primary">{fmtEGP(Number(r.stock_value || 0))}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="grid grid-cols-2 gap-3 rounded-b-3xl border-t border-border/60 bg-accent/60 px-5 py-4">
+        <div>
+          <p className="text-xs text-muted-foreground">إجمالي عدد القطع</p>
+          <p className="text-lg font-extrabold text-secondary">{fmtQty(totalQty)}</p>
+        </div>
+        <div className="text-end">
+          <p className="text-xs text-muted-foreground">إجمالي قيمة البضاعة</p>
+          <p className="text-lg font-extrabold text-primary">{fmtEGP(totalValue)}</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function OverviewPage() {
   const { user } = Route.useRouteContext();
   const queryClient = useQueryClient();
@@ -169,6 +229,16 @@ function OverviewPage() {
     },
   });
 
+  const { data: shippingCosts } = useQuery({
+    queryKey: ["shipping_costs", "overview"],
+    queryFn: async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any).from("shipping_costs").select("normal_shipping, sender_shipping, occurred_at").limit(20000);
+      if (error) throw error;
+      return (data ?? []) as { normal_shipping: number; sender_shipping: number; occurred_at: string }[];
+    },
+  });
+
   const { data: partyEffects } = useQuery({
     queryKey: ["party_effects", "overview"],
     queryFn: async () => {
@@ -181,27 +251,24 @@ function OverviewPage() {
     },
   });
 
-  const { data: invEffects } = useQuery({
-    queryKey: ["inventory_effects", "overview"],
+  const { data: stockRows } = useQuery({
+    queryKey: ["product_stock_value"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("inventory_product_summary")
-        .select("product_id, total_qty")
+      const { data, error } = await (supabase as any)
+        .from("product_stock_value")
+        .select("product_id, name, total_qty, stock_value, is_negative, negative_deviation_value, purchase_price, warehouse_qty, custody_qty")
         .limit(5000);
       if (error) throw error;
-      return (data ?? []) as InventoryEffect[];
+      return (data ?? []) as StockValueRow[];
     },
   });
 
-  const { data: products } = useQuery({
-    queryKey: ["products", "overview"],
+  const { data: agentBalances } = useQuery({
+    queryKey: ["agent_balances", "overview"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("products")
-        .select("id, opening_stock, purchase_price")
-        .limit(5000);
+      const { data, error } = await supabase.from("agent_balances").select("agent_id, balance").limit(5000);
       if (error) throw error;
-      return (data ?? []) as ProductRow[];
+      return (data ?? []) as { agent_id: string; balance: number }[];
     },
   });
 
@@ -285,7 +352,15 @@ function OverviewPage() {
     const salfOut = active
       .filter((o) => o.type === "expense" && (o.reference ?? "").includes("سلف"))
       .reduce((acc, o) => acc + Number(o.total_amount || 0), 0);
-    const netProfit = grossProfit - expenses + otherIncome - damageCost;
+    // تكاليف الشحن من دفتر المناديب: العادي وشحن على الراسل منفصلين
+    const shipInPeriod = (shippingCosts ?? []).filter((r) => inRange(r.occurred_at));
+    const normalShipping = shipInPeriod.reduce((a, r) => a + Number(r.normal_shipping || 0), 0);
+    const senderShipping = shipInPeriod.reduce((a, r) => a + Number(r.sender_shipping || 0), 0);
+    const netProfit = grossProfit - expenses + otherIncome - damageCost - normalShipping - senderShipping;
+    // كل الوقت — لحالة المشروع: الشحن من نفس المصدر الوحيد (القيود الفعّالة فقط، المستبدلة مستبعدة)
+    const normalShippingAll = (shippingCosts ?? []).reduce((a, r) => a + Number(r.normal_shipping || 0), 0);
+    const senderShippingAll = (shippingCosts ?? []).reduce((a, r) => a + Number(r.sender_shipping || 0), 0);
+    const netSalesProfitAll = grossProfitAll - normalShippingAll - senderShippingAll;
 
     // الخزينة: أثر العمليات الجديدة (سجلات العكس تُصفّر الملغاة تلقائيًا)
     const newCashAll = (cashEffects ?? []).reduce((acc, r) => acc + Number(r.amount_delta || 0), 0);
@@ -320,16 +395,24 @@ function OverviewPage() {
       .filter((r) => r.direction === "in" && r.payment_type !== "cash")
       .reduce((a, r) => a + Math.max(0, Number(r.amount || 0) - Number(r.paid_amount || 0)), 0);
 
-    // المخزون: من inventory_product_summary في قاعدة البيانات (الحركة القديمة لا تُضاف لتجنب التكرار)
-    const totalQty = new Map<string, number>();
-    for (const r of invEffects ?? []) totalQty.set(r.product_id, Number(r.total_qty || 0));
+    // المخزون: المصدر الموحد product_stock_value (مخزن + عهدة، max(qty,0) × سعر الشراء الحالي)
     let stockQty = 0;
     let stockValue = 0;
-    for (const p of products ?? []) {
-      const balance = totalQty.get(p.id) ?? Number(p.opening_stock || 0);
-      stockQty += balance;
-      stockValue += balance * Number(p.purchase_price || 0);
+    const negativeInventory: StockValueRow[] = [];
+    for (const r of stockRows ?? []) {
+      stockQty += Number(r.total_qty || 0);
+      stockValue += Number(r.stock_value || 0);
+      if (r.is_negative) negativeInventory.push(r);
     }
+    // مديونية المناديب: الرصيد الموجب أصل (المندوب مدين للمشروع) والسالب التزام (المشروع مدين للمندوب)
+    const agentsReceivable = (agentBalances ?? []).reduce(
+      (a, r) => a + Math.max(0, Number(r.balance || 0)),
+      0,
+    );
+    const agentsPayable = (agentBalances ?? []).reduce(
+      (a, r) => a + Math.max(0, -Number(r.balance || 0)),
+      0,
+    );
 
     return {
       sales,
@@ -340,8 +423,13 @@ function OverviewPage() {
       otherIncome,
       grossProfit,
       netProfit,
+      normalShipping,
+      senderShipping,
       damageCostAll,
       grossProfitAll,
+      normalShippingAll,
+      senderShippingAll,
+      netSalesProfitAll,
       expensesAll,
       otherIncomeAll,
       salfOut,
@@ -352,20 +440,25 @@ function OverviewPage() {
       payable: newPayable + legacyPayable,
       stockQty,
       stockValue,
+      negativeInventory,
+      agentsReceivable,
+      agentsPayable,
       opsCount: activeInPeriod.length,
       cancelledCount: ops.filter((o) => o.status === "cancelled").length,
     };
-  }, [operations, cashEffects, partyEffects, invEffects, products, legacyMoney, legacyGoods, period]);
+  }, [operations, cashEffects, partyEffects, stockRows, agentBalances, legacyMoney, legacyGoods, period, shippingCosts]);
 
   const currentBalance = opening + s.legacyCashNet + s.newCashAll;
-  const projectBalance = s.stockValue + currentBalance + s.receivable - s.payable - s.damageCostAll;
+  // قيمة المشروع = الأصول الحالية − الالتزامات الحالية (التالف خارج المخزون أصلًا فلا يُطرح مرة ثانية)
+  const projectBalance =
+    s.stockValue + currentBalance + s.receivable + s.agentsReceivable - s.payable - s.agentsPayable;
 
   // حالة المشروع: الفرق بين رصيد أول المدة ورصيد المشروع حالياً
   const projectChange = projectBalance - opening;
   const salf = s.salfOut;
   const otherExpenses = s.expensesAll - s.salfOut;
   const changeResidual =
-    projectChange - (s.grossProfitAll + s.otherIncomeAll - s.expensesAll - s.damageCostAll);
+    projectChange - (s.netSalesProfitAll + s.otherIncomeAll - s.expensesAll - s.damageCostAll);
 
   async function saveOpening() {
     const value = Number(draft);
@@ -394,18 +487,24 @@ function OverviewPage() {
     const activeOps = (operations ?? []).filter((o) => o.status === "active");
     if (key === "grossProfit") {
       setDistDetail({
-        title: "تفاصيل أرباح البيع",
-        rows: activeOps
-          .filter((o) => o.type === "sale" || o.type === "sale_return")
-          .map((o) => {
-            const profit = Number(o.total_amount || 0) - Number(o.cost_amount || 0);
-            return {
-              label: `${o.type === "sale" ? "بيع" : "مرتجع بيع"} — ${fmtDate(o.occurred_at)}`,
-              value: o.type === "sale" ? profit : -profit,
-              tone: o.type === "sale" ? ("in" as const) : ("out" as const),
-              note: `إجمالي ${fmtEGP(Number(o.total_amount || 0))} — تكلفة ${fmtEGP(Number(o.cost_amount || 0))}`,
-            };
-          }),
+        title: "تفاصيل أرباح البيع (صافي بعد الشحن)",
+        rows: [
+          ...activeOps
+            .filter((o) => o.type === "sale" || o.type === "sale_return")
+            .map((o) => {
+              const profit = Number(o.total_amount || 0) - Number(o.cost_amount || 0);
+              return {
+                label: `${o.type === "sale" ? "بيع" : "مرتجع بيع"} — ${fmtDate(o.occurred_at)}`,
+                value: o.type === "sale" ? profit : -profit,
+                tone: o.type === "sale" ? ("in" as const) : ("out" as const),
+                note: `إجمالي ${fmtEGP(Number(o.total_amount || 0))} — تكلفة ${fmtEGP(Number(o.cost_amount || 0))}`,
+              };
+            }),
+          { label: "ربح البيع (قبل الشحن)", value: s.grossProfitAll },
+          { label: "الشحن العادي", value: -s.normalShippingAll, tone: "out" as const },
+          { label: "شحن على الراسل", value: -s.senderShippingAll, tone: "out" as const },
+          { label: "صافي أرباح البيع", value: s.netSalesProfitAll },
+        ],
       });
     } else if (key === "otherIncome") {
       setDistDetail({
@@ -456,9 +555,14 @@ function OverviewPage() {
         title: "تفاصيل الفروق الأخرى",
         rows: [
           {
-            label: "قيمة البضاعة الموجودة حاليًا",
+            label: "قيمة البضاعة الموجودة حاليًا (مخزن + مناديب)",
             value: s.stockValue,
-            note: "الكمية الحالية × سعر الشراء",
+            note: "max(الكمية, 0) × سعر الشراء الحالي",
+          },
+          {
+            label: "اللي على المناديب",
+            value: s.agentsReceivable,
+            note: "الرصيد الموجب في دفتر المناديب (صافي بعد الشحن)",
           },
           {
             label: "حركة النظام القديم (نقدية)",
@@ -487,7 +591,12 @@ function OverviewPage() {
   }
 
   const distCards: { key: DistKey; label: string; text: string; tone?: Tone }[] = [
-    { key: "grossProfit", label: "أرباح البيع", text: fmtEGP(s.grossProfitAll), tone: "in" },
+    {
+      key: "grossProfit",
+      label: "أرباح البيع (صافي بعد الشحن)",
+      text: `${s.netSalesProfitAll < 0 ? "−" : ""}${fmtEGP(Math.abs(s.netSalesProfitAll))}`,
+      tone: s.netSalesProfitAll < 0 ? "out" : "in",
+    },
     { key: "otherIncome", label: "إيرادات أخرى", text: fmtEGP(s.otherIncomeAll), tone: "in" },
     { key: "salf", label: "سلف", text: salf === 0 ? fmtEGP(0) : `−${fmtEGP(salf)}`, tone: "out" },
     {
@@ -624,12 +733,12 @@ function OverviewPage() {
         <p className="text-sm text-muted-foreground">رصيد المشروع</p>
         <p className="mt-2 text-4xl font-bold tracking-tight sm:text-5xl">{fmtEGP(projectBalance)}</p>
         <p className="mt-2 text-sm text-muted-foreground">
-          البضاعة + الفلوس + اللي لينا − اللي علينا − بضاعة التالف
+          الأصول (البضاعة في المخزن ومع المناديب + الفلوس + اللي لينا + اللي على المناديب) − الالتزامات (اللي علينا + اللي لصالح المناديب)
         </p>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">البضاعة</p>
+            <p className="text-xs text-muted-foreground">البضاعة (مخزن + مناديب)</p>
             <p className="mt-1 text-sm font-semibold">{fmtEGP(s.stockValue)}</p>
           </div>
           <div className="rounded-lg border p-3">
@@ -641,14 +750,31 @@ function OverviewPage() {
             <p className="mt-1 text-sm font-semibold">{fmtEGP(s.receivable)}</p>
           </div>
           <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">اللي على المناديب</p>
+            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.agentsReceivable)}</p>
+          </div>
+          <div className="rounded-lg border p-3">
             <p className="text-xs text-muted-foreground">اللي علينا</p>
             <p className="mt-1 text-sm font-semibold">{fmtEGP(s.payable)}</p>
           </div>
           <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">بضاعة التالف</p>
-            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.damageCostAll)}</p>
+            <p className="text-xs text-muted-foreground">اللي لصالح المناديب</p>
+            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.agentsPayable)}</p>
           </div>
         </div>
+
+        {s.negativeInventory.length > 0 && (
+          <div className="mt-4 rounded-lg border border-destructive/50 p-3 text-sm">
+            <p className="font-semibold text-destructive">NEGATIVE_INVENTORY — رصيد سالب (قيمته محسوبة صفر)</p>
+            <ul className="mt-2 space-y-1">
+              {s.negativeInventory.map((r) => (
+                <li key={r.product_id}>
+                  {r.name}: الكمية {fmtQty(r.total_qty)} — الانحراف {fmtEGP(r.negative_deviation_value)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div className="mt-5 flex flex-wrap items-center gap-3 border-t pt-4">
           <span className="text-sm text-muted-foreground">رصيد أول المدة:</span>
@@ -688,6 +814,8 @@ function OverviewPage() {
       </div>
 
 
+      <StockBreakdown rows={stockRows ?? []} totalQty={s.stockQty} totalValue={s.stockValue} />
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <SummaryCard
           title="البيع والشراء"
@@ -696,15 +824,6 @@ function OverviewPage() {
             { label: "المبيعات", value: s.sales, tone: "in" },
             { label: "المشتريات", value: s.purchases, tone: "out" },
             { label: "الفرق", value: s.sales - s.purchases, emphasize: true },
-          ]}
-        />
-
-        <SummaryCard
-          title="المخزون"
-          hint="الرصيد الحالي × سعر الشراء الحالي"
-          rows={[
-            { label: "الكمية الموجودة", value: s.stockQty, qty: true },
-            { label: "قيمة البضاعة الآن", value: s.stockValue, emphasize: true },
           ]}
         />
 
@@ -739,9 +858,11 @@ function OverviewPage() {
 
         <SummaryCard
           title="الربح"
-          hint="بالسعر والتكلفة المحفوظين وقت كل عملية"
+          hint="ربح البيع = المبيعات الإجمالية − تكلفة البضاعة. الصافي يخصم المصروفات والشحن العادي وشحن على الراسل"
           rows={[
-            { label: "ربح البيع", value: s.grossProfit, tone: "in" },
+            { label: "ربح البيع (قبل الشحن)", value: s.grossProfit, tone: "in" },
+            { label: "الشحن العادي", value: s.normalShipping, tone: "out" },
+            { label: "شحن على الراسل", value: s.senderShipping, tone: "out" },
             { label: "مصروفات وتالف", value: s.expenses, tone: "out" },
             { label: "الربح الصافي", value: s.netProfit, emphasize: true },
           ]}

@@ -1,6 +1,6 @@
 {
-  "name": "dafter — حسابات ومخازن",
-  "short_name": "dafter",
+  "name": "Dafter — حسابات ومخازن",
+  "short_name": "Dafter",
   "description": "حسابات ومخازن ببساطة: أموال، بضاعة، منتجات ومستفيدين.",
   "lang": "ar",
   "dir": "rtl",
@@ -8,8 +8,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#ffffff",
-  "theme_color": "#0f5f58",
+  "background_color": "#f3f7f8",
+  "theme_color": "#145da0",
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -24,7 +24,7 @@
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "/icons/icon-512-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
