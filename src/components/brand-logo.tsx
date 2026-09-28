@@ -1,6 +1,7 @@
-import dafterLogo from "@/assets/dafter-logo.png.asset.json";
-import dafterSymbol from "@/assets/dafter-symbol.png.asset.json";
 import { cn } from "@/lib/utils";
+
+const LOGO_URL = "/brand/dafter-logo.png";
+const SYMBOL_URL = "/brand/dafter-symbol.png";
 
 type BrandLogoProps = {
   compact?: boolean;
@@ -13,7 +14,7 @@ export function BrandLogo({ compact = false, className, imageClassName, lightTex
   if (!compact) {
     return (
       <img
-        src={dafterLogo.url}
+        src={LOGO_URL}
         alt="Dafter by S2G"
         className={cn("h-auto w-44 object-contain", imageClassName, className)}
       />
@@ -23,7 +24,7 @@ export function BrandLogo({ compact = false, className, imageClassName, lightTex
   return (
     <div className={cn("flex items-center gap-2.5", className)}>
       <img
-        src={dafterSymbol.url}
+        src={SYMBOL_URL}
         alt=""
         aria-hidden="true"
         className={cn("h-10 w-12 shrink-0 object-contain", imageClassName)}

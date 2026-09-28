@@ -16,3 +16,4 @@
 - Keep agents and shipping zones in two matching top-level accordions and the operations archive in one, with row-level actions inside; manage shipping rates only from each agent's page. Why: compact navigation without duplicating rate controls.
 - Render the Dafter identity through the shared BrandLogo component, using the full logo on public/auth screens and the compact symbol in app chrome. Why: one consistent source for brand placement and sizing.
 - Keep the existing Cairo typography and layout; use the balanced Dafter palette (#145DA0, #3B82A0, #21AFA1, #F3F7F8) through semantic tokens. Why: preserve familiarity while reducing glare.
+- Serve brand images from public/brand/ (local files), never CDN asset pointers, so the logo works on self-hosted deploys like Vercel. Why: /__l5e/assets-v1/ URLs only resolve on Lovable hosting.
