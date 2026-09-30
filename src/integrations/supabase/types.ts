@@ -2238,6 +2238,7 @@ export type Database = {
         Row: {
           beneficiary_id: string | null
           cancelled_at: string | null
+          category: string | null
           context: Database["public"]["Enums"]["tx_context"]
           cost_amount: number
           created_at: string
@@ -2260,6 +2261,7 @@ export type Database = {
         Insert: {
           beneficiary_id?: string | null
           cancelled_at?: string | null
+          category?: string | null
           context?: Database["public"]["Enums"]["tx_context"]
           cost_amount?: number
           created_at?: string
@@ -2282,6 +2284,7 @@ export type Database = {
         Update: {
           beneficiary_id?: string | null
           cancelled_at?: string | null
+          category?: string | null
           context?: Database["public"]["Enums"]["tx_context"]
           cost_amount?: number
           created_at?: string
@@ -4525,6 +4528,16 @@ export type Database = {
         Args: { p_operation_id: string; p_reason?: string; p_user_id?: string }
         Returns: string
       }
+      create_money_in: {
+        Args: {
+          p_amount: number
+          p_beneficiary_id?: string
+          p_category: string
+          p_context?: Database["public"]["Enums"]["tx_context"]
+          p_notes: string
+        }
+        Returns: string
+      }
       create_operation: {
         Args: {
           p_beneficiary_id?: string
@@ -4809,6 +4822,7 @@ export type Database = {
         | "stock_adjustment"
         | "damage"
         | "opening_balance"
+        | "money_in"
       order_settlement_status: "not_due" | "due" | "closed" | "held"
       order_status:
         | "new"
@@ -4820,7 +4834,10 @@ export type Database = {
         | "returned_partial"
         | "returned_full"
         | "cancelled"
-      party_effect_kind: "customer_receivable" | "supplier_payable"
+      party_effect_kind:
+        | "customer_receivable"
+        | "supplier_payable"
+        | "advance_receivable"
       payment_type: "cash" | "credit" | "partial"
       resume_reason:
         | "NEW_TASK"
@@ -5042,6 +5059,7 @@ export const Constants = {
         "stock_adjustment",
         "damage",
         "opening_balance",
+        "money_in",
       ],
       order_settlement_status: ["not_due", "due", "closed", "held"],
       order_status: [
@@ -5055,7 +5073,11 @@ export const Constants = {
         "returned_full",
         "cancelled",
       ],
-      party_effect_kind: ["customer_receivable", "supplier_payable"],
+      party_effect_kind: [
+        "customer_receivable",
+        "supplier_payable",
+        "advance_receivable",
+      ],
       payment_type: ["cash", "credit", "partial"],
       resume_reason: [
         "NEW_TASK",

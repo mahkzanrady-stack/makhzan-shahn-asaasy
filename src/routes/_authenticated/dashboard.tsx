@@ -2,6 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -37,6 +43,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 
 type OperationRow = {
+  id: string;
   type:
     | "sale"
     | "purchase"
@@ -46,6 +53,7 @@ type OperationRow = {
     | "supplier_payment"
     | "expense"
     | "other_income"
+    | "money_in"
     | "stock_adjustment"
     | "damage"
     | "opening_balance";
@@ -59,7 +67,7 @@ type OperationRow = {
 };
 
 type CashEffect = { amount_delta: number; occurred_at: string };
-type PartyEffect = { kind: "customer_receivable" | "supplier_payable"; amount_delta: number };
+type PartyEffect = { operation_id: string; kind: "customer_receivable" | "supplier_payable" | "advance_receivable"; amount_delta: number };
 type StockValueRow = {
   product_id: string;
   name: string;
@@ -84,7 +92,7 @@ type LegacyGoods = {
 
 type Tone = "in" | "out" | undefined;
 
-type DistKey = "grossProfit" | "otherIncome" | "salf" | "otherExpenses" | "damage" | "residual";
+type DistKey = "grossProfit" | "moneyIn" | "otherIncome" | "salf" | "otherExpenses" | "damage" | "residual";
 type DistRow = { label: string; value: number; tone?: "in" | "out"; note?: string };
 
 const fmtQty = (n: number) => new Intl.NumberFormat("ar-EG-u-nu-latn", { maximumFractionDigits: 2 }).format(n);
@@ -210,7 +218,7 @@ function OverviewPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("operations")
-        .select("type, status, total_amount, paid_amount, remaining_amount, cost_amount, reference, occurred_at")
+        .select("id, type, status, total_amount, paid_amount, remaining_amount, cost_amount, reference, occurred_at")
         .limit(5000);
       if (error) throw error;
       return (data ?? []) as OperationRow[];
@@ -244,7 +252,7 @@ function OverviewPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("party_effects")
-        .select("kind, amount_delta")
+        .select("operation_id, kind, amount_delta")
         .limit(5000);
       if (error) throw error;
       return (data ?? []) as PartyEffect[];
@@ -319,6 +327,15 @@ function OverviewPage() {
     const supplierPayments = sumTotal("supplier_payment");
     const expenses = sumTotal("expense");
     const otherIncome = sumTotal("other_income");
+    // أموال داخلة: تصنيف مستقل — خارج المبيعات والتحصيلات والربح
+    const moneyIn = sumTotal("money_in");
+    // سداد السلفة ليس إيرادًا: يخفض «ما لنا» فقط — يُستبعد من الأموال الداخلة في حالة المشروع
+    const advanceOpIds = new Set(
+      (partyEffects ?? []).filter((r) => r.kind === "advance_receivable").map((r) => r.operation_id),
+    );
+    const moneyInAll = active
+      .filter((o) => o.type === "money_in" && !advanceOpIds.has(o.id))
+      .reduce((acc, o) => acc + Number(o.total_amount || 0), 0);
 
     // الربح من الأسعار والتكاليف المحفوظة داخل العملية نفسها
     const profitOf = (t: OperationRow["type"], sign: number) =>
@@ -385,6 +402,9 @@ function OverviewPage() {
     const newReceivable = (partyEffects ?? [])
       .filter((r) => r.kind === "customer_receivable")
       .reduce((a, r) => a + Number(r.amount_delta || 0), 0);
+    const advancesReceivable = (partyEffects ?? [])
+      .filter((r) => r.kind === "advance_receivable")
+      .reduce((a, r) => a + Number(r.amount_delta || 0), 0);
     const newPayable = (partyEffects ?? [])
       .filter((r) => r.kind === "supplier_payable")
       .reduce((a, r) => a + Number(r.amount_delta || 0), 0);
@@ -414,7 +434,25 @@ function OverviewPage() {
       0,
     );
 
+    // عرض فقط: السلف مسجلة كعمليات «expense» بمرجع «سلف» — تُفصل عن المصروفات في العرض (نفس قاعدة salfOut)
+    const salfPeriod = byType("expense")
+      .filter((o) => (o.reference ?? "").includes("سلف"))
+      .reduce((acc, o) => acc + Number(o.total_amount || 0), 0);
+    // تفصيل البضاعة من نفس المصدر product_stock_value: عهدة = max(كمية العهدة,0) × سعر الشراء الحالي، والمخزن = الباقي
+    let custodyValue = 0;
+    let custodyQty = 0;
+    for (const r of stockRows ?? []) {
+      const cq = Math.max(0, Number(r.custody_qty || 0));
+      custodyQty += cq;
+      custodyValue += Math.min(Number(r.stock_value || 0), cq * Number(r.purchase_price || 0));
+    }
+    const warehouseValue = stockValue - custodyValue;
+
     return {
+      salfPeriod,
+      custodyValue,
+      custodyQty,
+      warehouseValue,
       sales,
       purchases,
       collections,
@@ -432,11 +470,14 @@ function OverviewPage() {
       netSalesProfitAll,
       expensesAll,
       otherIncomeAll,
+      moneyIn,
+      moneyInAll,
       salfOut,
       newCashAll,
       newCashPeriod,
       legacyCashNet,
       receivable: newReceivable + legacyReceivable,
+      advancesReceivable,
       payable: newPayable + legacyPayable,
       stockQty,
       stockValue,
@@ -451,14 +492,13 @@ function OverviewPage() {
   const currentBalance = opening + s.legacyCashNet + s.newCashAll;
   // قيمة المشروع = الأصول الحالية − الالتزامات الحالية (التالف خارج المخزون أصلًا فلا يُطرح مرة ثانية)
   const projectBalance =
-    s.stockValue + currentBalance + s.receivable + s.agentsReceivable - s.payable - s.agentsPayable;
+    s.stockValue + currentBalance + s.receivable + s.advancesReceivable + s.agentsReceivable - s.payable - s.agentsPayable;
 
   // حالة المشروع: الفرق بين رصيد أول المدة ورصيد المشروع حالياً
   const projectChange = projectBalance - opening;
-  const salf = s.salfOut;
   const otherExpenses = s.expensesAll - s.salfOut;
   const changeResidual =
-    projectChange - (s.netSalesProfitAll + s.otherIncomeAll - s.expensesAll - s.damageCostAll);
+    projectChange - (s.netSalesProfitAll + s.otherIncomeAll + s.moneyInAll - otherExpenses - s.damageCostAll);
 
   async function saveOpening() {
     const value = Number(draft);
@@ -506,6 +546,17 @@ function OverviewPage() {
           { label: "صافي أرباح البيع", value: s.netSalesProfitAll },
         ],
       });
+    } else if (key === "moneyIn") {
+      setDistDetail({
+        title: "تفاصيل الأموال الداخلة",
+        rows: activeOps
+          .filter((o) => o.type === "money_in")
+          .map((o) => ({
+            label: `${o.reference ?? "أموال داخلة"} — ${fmtDate(o.occurred_at)}`,
+            value: Number(o.total_amount || 0),
+            tone: "in" as const,
+          })),
+      });
     } else if (key === "otherIncome") {
       setDistDetail({
         title: "تفاصيل الإيرادات الأخرى",
@@ -520,13 +571,23 @@ function OverviewPage() {
     } else if (key === "salf") {
       setDistDetail({
         title: "تفاصيل السلف",
-        rows: activeOps
-          .filter((o) => o.type === "expense" && (o.reference ?? "").includes("سلف"))
-          .map((o) => ({
-            label: `${o.reference || "سلفة"} — ${fmtDate(o.occurred_at)}`,
-            value: -Number(o.total_amount || 0),
-            tone: "out" as const,
-          })),
+        rows: [
+          ...activeOps
+            .filter((o) => o.type === "expense" && (o.reference ?? "").includes("سلف"))
+            .map((o) => ({
+              label: `سلفة مدفوعة — ${fmtDate(o.occurred_at)}`,
+              value: Number(o.total_amount || 0),
+              tone: "in" as const,
+            })),
+          ...activeOps
+            .filter((o) => o.type === "money_in" && (partyEffects ?? []).some((r) => r.operation_id === o.id && r.kind === "advance_receivable"))
+            .map((o) => ({
+              label: `سداد سلفة — ${fmtDate(o.occurred_at)}`,
+              value: -Number(o.total_amount || 0),
+              tone: "out" as const,
+            })),
+          { label: "المتبقي لنا من السلف", value: s.advancesReceivable, note: "خارج حساب الربح والخسارة" },
+        ],
       });
     } else if (key === "otherExpenses") {
       setDistDetail({
@@ -575,6 +636,11 @@ function OverviewPage() {
             note: "مش داخلة الخزينة لحد التحصيل",
           },
           {
+            label: "ما لنا من السلف",
+            value: s.advancesReceivable,
+            note: "السلف القابلة للرد − المسدد منها (ليست مصروفًا)",
+          },
+          {
             label: "اللي علينا (آجل الموردين)",
             value: -s.payable,
             tone: "out",
@@ -590,34 +656,37 @@ function OverviewPage() {
     }
   }
 
-  const distCards: { key: DistKey; label: string; text: string; tone?: Tone }[] = [
-    {
-      key: "grossProfit",
-      label: "أرباح البيع (صافي بعد الشحن)",
-      text: `${s.netSalesProfitAll < 0 ? "−" : ""}${fmtEGP(Math.abs(s.netSalesProfitAll))}`,
-      tone: s.netSalesProfitAll < 0 ? "out" : "in",
-    },
-    { key: "otherIncome", label: "إيرادات أخرى", text: fmtEGP(s.otherIncomeAll), tone: "in" },
-    { key: "salf", label: "سلف", text: salf === 0 ? fmtEGP(0) : `−${fmtEGP(salf)}`, tone: "out" },
-    {
-      key: "otherExpenses",
-      label: "اموال خارجه أخرى",
-      text: otherExpenses === 0 ? fmtEGP(0) : `−${fmtEGP(otherExpenses)}`,
-      tone: "out",
-    },
-    {
-      key: "damage",
-      label: "بضاعة التالف",
-      text: s.damageCostAll === 0 ? fmtEGP(0) : `−${fmtEGP(s.damageCostAll)}`,
-      tone: "out",
-    },
-    {
-      key: "residual",
-      label: "فروق أخرى (بضاعة وحركة قديمة)",
-      text: changeResidual === 0 ? fmtEGP(0) : `${changeResidual < 0 ? "−" : "+"}${fmtEGP(Math.abs(changeResidual))}`,
-      tone: changeResidual < 0 ? "out" : "in",
-    },
-  ];
+  // ===== عرض فقط — كل الأرقام من نفس المتغيرات المحسوبة أعلاه =====
+  const opExpenses = s.expenses - s.salfPeriod; // المصروفات بدون السلف (السلف حق لنا وليست مصروفًا)
+  const damagePeriod = s.grossProfit - s.expenses + s.otherIncome - s.normalShipping - s.senderShipping - s.netProfit;
+  const perfNet = s.netProfit + s.salfPeriod;
+  const agentCollected = s.agentsReceivable;
+  const moneyTotal = currentBalance + agentCollected;
+  const rightsTotal = s.advancesReceivable + s.receivable;
+  const ownedTotal = moneyTotal + s.stockValue + rightsTotal;
+  const liabilitiesTotal = s.payable + s.agentsPayable;
+  const sign = (n: number) => (n < 0 ? `−${fmtEGP(Math.abs(n))}` : fmtEGP(n));
+
+  const Row = ({ label, value, note, tone, strong, onClick }: { label: string; value: number; note?: string; tone?: Tone; strong?: boolean; onClick?: () => void }) => (
+    <div
+      onClick={onClick}
+      className={`flex items-center justify-between gap-4 py-3 ${strong ? "mt-2 rounded-xl bg-muted/60 px-4" : "border-b border-border/70 last:border-b-0"} ${onClick ? "cursor-pointer transition-colors hover:text-primary" : ""}`}
+    >
+      <div className="min-w-0">
+        <p className={`text-sm ${strong ? "font-bold" : "font-medium"}`}>{label}</p>
+        {note ? <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{note}</p> : null}
+      </div>
+      <span className={`shrink-0 tabular-nums ${strong ? "text-base font-bold" : "text-sm font-semibold"} ${tone === "in" ? "text-primary" : tone === "out" ? "text-destructive" : ""}`}>
+        {sign(value)}
+      </span>
+    </div>
+  );
+  const Group = ({ title, children }: { title: string; children: React.ReactNode }) => (
+    <div className="border-t border-border/70 pb-2 pt-3 first:border-t-0 first:pt-1">
+      <p className="pb-1 text-xs font-bold text-muted-foreground">{title}</p>
+      <div>{children}</div>
+    </div>
+  );
 
   return (
     <div className="space-y-8">
@@ -639,65 +708,6 @@ function OverviewPage() {
         </div>
       </div>
 
-      {/* حالة المشروع */}
-      <div className="rounded-2xl border bg-card p-6 sm:p-8">
-        <p className="text-sm text-muted-foreground">حالة المشروع</p>
-        <p
-          className={`mt-2 text-4xl font-bold tracking-tight sm:text-5xl ${
-            projectChange > 0 ? "text-primary" : projectChange < 0 ? "text-destructive" : ""
-          }`}
-        >
-          {projectChange > 0 ? "+" : ""}
-          {fmtEGP(projectChange)}
-        </p>
-        <p className="mt-3 text-lg font-bold sm:text-xl">
-          {fmtEGP(opening)} − {fmtEGP(projectBalance)}
-        </p>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {projectChange > 0
-            ? "السبب أرباح"
-            : projectChange < 0
-              ? "في الغالب سلف أو اموال خارجه"
-              : "مفيش تغيير"}
-        </p>
-
-        <p className="mt-5 text-sm font-medium">توزيع الفرق</p>
-        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {distCards.map((c) => (
-            <button
-              key={c.key}
-              type="button"
-              onClick={() => openDistDetail(c.key)}
-              className="cursor-pointer rounded-lg border p-3 text-start transition-colors hover:border-primary/60 hover:bg-accent/40"
-            >
-              <p className="text-xs text-muted-foreground">{c.label}</p>
-              <p
-                className={`mt-1 text-sm font-semibold ${
-                  c.tone === "in" ? "text-primary" : c.tone === "out" ? "text-destructive" : ""
-                }`}
-              >
-                {c.text}
-              </p>
-            </button>
-          ))}
-        </div>
-
-        {projectChange !== 0 ? (
-          <div className="mt-4 flex items-center justify-between border-t pt-3">
-            <span className="text-sm font-medium text-foreground">
-              {projectChange > 0 ? "إجمالي الزيادة" : "إجمالي النقص"}
-            </span>
-            <span
-              className={`text-base font-bold ${
-                projectChange > 0 ? "text-primary" : "text-destructive"
-              }`}
-            >
-              {fmtEGP(projectChange)}
-            </span>
-          </div>
-        ) : null}
-      </div>
-
       <Dialog open={distDetail !== null} onOpenChange={(open) => !open && setDistDetail(null)}>
         <DialogContent dir="rtl" className="max-h-[80vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
@@ -712,12 +722,8 @@ function OverviewPage() {
                 <div key={i}>
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-sm text-muted-foreground">{r.label}</span>
-                    <span
-                      className={`text-sm font-semibold ${
-                        r.tone === "in" ? "text-primary" : r.tone === "out" ? "text-destructive" : ""
-                      }`}
-                    >
-                      {r.value < 0 ? `−${fmtEGP(Math.abs(r.value))}` : fmtEGP(r.value)}
+                    <span className={`text-sm font-semibold ${r.tone === "in" ? "text-primary" : r.tone === "out" ? "text-destructive" : ""}`}>
+                      {sign(r.value)}
                     </span>
                   </div>
                   {r.note ? <p className="text-xs text-muted-foreground">{r.note}</p> : null}
@@ -728,91 +734,168 @@ function OverviewPage() {
         </DialogContent>
       </Dialog>
 
-      {/* رصيد المشروع */}
-      <div className="rounded-2xl border bg-card p-6 sm:p-8">
-        <p className="text-sm text-muted-foreground">رصيد المشروع</p>
-        <p className="mt-2 text-4xl font-bold tracking-tight sm:text-5xl">{fmtEGP(projectBalance)}</p>
-        <p className="mt-2 text-sm text-muted-foreground">
-          الأصول (البضاعة في المخزن ومع المناديب + الفلوس + اللي لينا + اللي على المناديب) − الالتزامات (اللي علينا + اللي لصالح المناديب)
-        </p>
-
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">البضاعة (مخزن + مناديب)</p>
-            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.stockValue)}</p>
-          </div>
-          <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">الفلوس</p>
-            <p className="mt-1 text-sm font-semibold">{fmtEGP(currentBalance)}</p>
-          </div>
-          <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">اللي لينا</p>
-            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.receivable)}</p>
-          </div>
-          <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">اللي على المناديب</p>
-            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.agentsReceivable)}</p>
-          </div>
-          <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">اللي علينا</p>
-            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.payable)}</p>
-          </div>
-          <div className="rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">اللي لصالح المناديب</p>
-            <p className="mt-1 text-sm font-semibold">{fmtEGP(s.agentsPayable)}</p>
-          </div>
-        </div>
-
-        {s.negativeInventory.length > 0 && (
-          <div className="mt-4 rounded-lg border border-destructive/50 p-3 text-sm">
-            <p className="font-semibold text-destructive">NEGATIVE_INVENTORY — رصيد سالب (قيمته محسوبة صفر)</p>
-            <ul className="mt-2 space-y-1">
-              {s.negativeInventory.map((r) => (
-                <li key={r.product_id}>
-                  {r.name}: الكمية {fmtQty(r.total_qty)} — الانحراف {fmtEGP(r.negative_deviation_value)}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <div className="mt-5 flex flex-wrap items-center gap-3 border-t pt-4">
-          <span className="text-sm text-muted-foreground">رصيد أول المدة:</span>
-          {editing ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="w-32">
-                <Input
-                  inputMode="decimal"
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  autoFocus
-                />
+      <Accordion
+        type="multiple"
+        defaultValue={["sec-perf", "sec-owning", "sec-dues", "sec-status"]}
+        className="space-y-4"
+      >
+        {/* 1. الأداء المالي */}
+        <AccordionItem value="sec-perf" className="border-0">
+          <div className="overflow-hidden rounded-2xl border bg-card">
+            <AccordionTrigger className="gap-3 px-5 py-4 text-right hover:no-underline sm:px-6">
+              <div className="flex items-center gap-3">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">1</span>
+                <div className="text-right">
+                  <span className="block text-base font-bold">الأداء المالي</span>
+                  <span className="block text-xs font-normal text-muted-foreground">ماذا كسبنا أو خسرنا؟ — {PERIOD_LABELS[period]}</span>
+                </div>
               </div>
-              <Button size="sm" onClick={saveOpening} disabled={saving}>
-                حفظ
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
-                إلغاء
-              </Button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setDraft(String(opening));
-                setEditing(true);
-              }}
-              className="group inline-flex items-center gap-1.5 text-sm font-semibold hover:text-primary"
-            >
-              <span>{fmtEGP(opening)}</span>
-              <span className="text-xs font-normal text-muted-foreground underline-offset-2 group-hover:underline">
-                تعديل
-              </span>
-            </button>
-          )}
-        </div>
-      </div>
+            </AccordionTrigger>
+            <AccordionContent className="px-5 pb-5 sm:px-6">
+              <Row label="أرباح البيع (قبل الشحن)" value={s.grossProfit} tone="in" note="سعر البيع − تكلفة البضاعة" onClick={() => openDistDetail("grossProfit")} />
+              <Row label="الشحن العادي" value={-s.normalShipping} tone="out" />
+              <Row label="شحن على الراسل" value={-s.senderShipping} tone="out" />
+              <Row label="إيرادات أخرى" value={s.otherIncome} tone="in" onClick={() => openDistDetail("otherIncome")} />
+              <Row label="المصروفات" value={-opExpenses} tone="out" note="بدون السلف — السلف حق لنا وليست مصروفًا" onClick={() => openDistDetail("otherExpenses")} />
+              <Row label="التالف والخسائر" value={-damagePeriod} tone="out" onClick={() => openDistDetail("damage")} />
+              <Row label={perfNet >= 0 ? "صافي الربح" : "صافي الخسارة"} value={perfNet} tone={perfNet < 0 ? "out" : "in"} strong />
+            </AccordionContent>
+          </div>
+        </AccordionItem>
 
+        {/* 2. ما نملكه الآن */}
+        <AccordionItem value="sec-owning" className="border-0">
+          <div className="overflow-hidden rounded-2xl border bg-card">
+            <AccordionTrigger className="gap-3 px-5 py-4 text-right hover:no-underline sm:px-6">
+              <div className="flex items-center gap-3">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">2</span>
+                <div className="text-right">
+                  <span className="block text-base font-bold">ما نملكه الآن</span>
+                  <span className="block text-xs font-normal text-muted-foreground">ما الذي يخص المشروع وموجود أو مستحق له في هذه اللحظة؟</span>
+                </div>
+              </div>
+            </AccordionTrigger>
+            <AccordionContent className="px-5 pb-5 sm:px-6">
+              <Group title="أموال">
+                <Row label="الخزينة" value={currentBalance} />
+                <Row label="مبالغ محصلة لدى المناديب" value={agentCollected} note="فلوس فعلية مستحقة من المناديب — منفصلة عن قيمة البضاعة" />
+              </Group>
+              <Group title="بضاعة (بسعر التكلفة)">
+                <Row label="بضاعة في المخزن" value={s.warehouseValue} />
+                <Row label={`بضاعة لدى المناديب (${fmtQty(s.custodyQty)} قطعة)`} value={s.custodyValue} note="بقيمة التكلفة — قيمة التحصيل المتوقع لا تُحسب قبل التسليم" />
+                <Row label="إجمالي البضاعة" value={s.stockValue} strong />
+              </Group>
+              <Group title="حقوق مالية">
+                <Row label="سلف لنا" value={s.advancesReceivable} note="نفس رقم «سلف لنا» في المستحقات — يُحسب مرة واحدة" onClick={() => openDistDetail("salf")} />
+                <Row label="آجل العملاء" value={s.receivable} />
+              </Group>
+              <div className="pt-3"><Row label="إجمالي ما نملكه" value={ownedTotal} strong /></div>
+              {s.negativeInventory.length > 0 && (
+                <div className="mt-3 rounded-xl border border-destructive/50 p-3 text-sm">
+                  <p className="font-semibold text-destructive">رصيد سالب في المخزون (قيمته محسوبة صفر)</p>
+                  <ul className="mt-2 space-y-1">
+                    {s.negativeInventory.map((r) => (
+                      <li key={r.product_id}>{r.name}: الكمية {fmtQty(r.total_qty)} — الانحراف {fmtEGP(r.negative_deviation_value)}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </AccordionContent>
+          </div>
+        </AccordionItem>
+
+        {/* 3. المستحقات */}
+        <AccordionItem value="sec-dues" className="border-0">
+          <div className="overflow-hidden rounded-2xl border bg-card">
+            <AccordionTrigger className="gap-3 px-5 py-4 text-right hover:no-underline sm:px-6">
+              <div className="flex items-center gap-3">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">3</span>
+                <div className="text-right">
+                  <span className="block text-base font-bold">المستحقات</span>
+                  <span className="block text-xs font-normal text-muted-foreground">من له عندنا؟ ومن لنا عنده؟</span>
+                </div>
+              </div>
+            </AccordionTrigger>
+            <AccordionContent className="px-5 pb-5 sm:px-6">
+              <Group title="لنا">
+                <Row label="عملاء (آجل)" value={s.receivable} tone="in" />
+                <Row label="سلف لنا" value={s.advancesReceivable} tone="in" note="حق قائم وليست ربحًا أو مصروفًا" onClick={() => openDistDetail("salf")} />
+                <Row label="مناديب (مبالغ محصلة لديهم)" value={s.agentsReceivable} tone="in" note="لا تشمل البضاعة التي يحملونها" />
+                <Row label="إجمالي لنا" value={rightsTotal + s.agentsReceivable} strong />
+              </Group>
+              <Group title="علينا">
+                <Row label="موردون (آجل)" value={s.payable} tone="out" />
+                <Row label="مناديب (لصالحهم)" value={s.agentsPayable} tone="out" />
+                <Row label="إجمالي علينا" value={liabilitiesTotal} strong />
+              </Group>
+            </AccordionContent>
+          </div>
+        </AccordionItem>
+
+        {/* 4. الحالة الفعلية للمشروع */}
+        <AccordionItem value="sec-status" className="border-0">
+          <div className="overflow-hidden rounded-2xl border bg-card">
+            <AccordionTrigger className="gap-3 px-5 py-4 text-right hover:no-underline sm:px-6">
+              <div className="flex items-center gap-3">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">4</span>
+                <div className="text-right">
+                  <span className="block text-base font-bold">الحالة الفعلية للمشروع</span>
+                  <span className="block text-xs font-normal text-muted-foreground">أين يقف المشروع الآن مقارنة ببداية المدة؟</span>
+                </div>
+              </div>
+            </AccordionTrigger>
+            <AccordionContent className="px-5 pb-5 sm:px-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 px-4 py-3">
+                <span className="text-sm text-muted-foreground">رصيد أول المدة</span>
+                {editing ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="w-32">
+                      <Input inputMode="decimal" value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
+                    </div>
+                    <Button size="sm" onClick={saveOpening} disabled={saving}>حفظ</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>إلغاء</Button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => { setDraft(String(opening)); setEditing(true); }}
+                    className="group inline-flex items-center gap-1.5 text-sm font-semibold hover:text-primary"
+                  >
+                    <span>{fmtEGP(opening)}</span>
+                    <span className="text-xs font-normal text-muted-foreground group-hover:underline">تعديل</span>
+                  </button>
+                )}
+              </div>
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border bg-muted/30 p-4">
+                  <p className="text-xs text-muted-foreground">رصيد المشروع الحالي</p>
+                  <p className="mt-1 text-2xl font-bold tabular-nums">{fmtEGP(projectBalance)}</p>
+                </div>
+                <div className="rounded-xl border bg-muted/30 p-4">
+                  <p className="text-xs text-muted-foreground">التغير عن بداية المدة</p>
+                  <p className={`mt-1 text-2xl font-bold tabular-nums ${projectChange > 0 ? "text-primary" : projectChange < 0 ? "text-destructive" : ""}`}>
+                    {projectChange > 0 ? "+" : ""}{sign(projectChange)}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4 rounded-xl bg-muted/40 p-4">
+                <p className="mb-1 text-xs leading-relaxed text-muted-foreground">
+                  رصيد المشروع الحالي = ما نملكه − ما علينا (من الوضع الحالي، وليس بجمع الأرباح والمستحقات مرة أخرى)
+                </p>
+                <Row label="بضاعة" value={s.stockValue} />
+                <Row label="+ خزينة" value={currentBalance} />
+                <Row label="+ سلف لنا" value={s.advancesReceivable} />
+                <Row label="+ مستحقات أخرى لنا (عملاء + مناديب)" value={s.receivable + s.agentsReceivable} />
+                <Row label="− علينا" value={-liabilitiesTotal} />
+                <Row label="= رصيد المشروع الحالي" value={projectBalance} strong />
+                <p className="mt-3 text-xs text-muted-foreground">
+                  {fmtEGP(projectBalance)} − {fmtEGP(opening)} = {sign(projectChange)}
+                </p>
+              </div>
+            </AccordionContent>
+          </div>
+        </AccordionItem>
+      </Accordion>
 
       <StockBreakdown rows={stockRows ?? []} totalQty={s.stockQty} totalValue={s.stockValue} />
 
@@ -826,17 +909,6 @@ function OverviewPage() {
             { label: "الفرق", value: s.sales - s.purchases, emphasize: true },
           ]}
         />
-
-        <SummaryCard
-          title="حساب الناس"
-          hint="من عمليات البيع والشراء ناقص التحصيلات والمدفوعات"
-          rows={[
-            { label: "ليك عند العملاء", value: s.receivable, tone: "in" },
-            { label: "عليك للموردين", value: s.payable, tone: "out" },
-            { label: "الصافي", value: s.receivable - s.payable, emphasize: true },
-          ]}
-        />
-
         <SummaryCard
           title="التحصيل والدفع"
           hint="حركة نقدية وتسوية أرصدة — مش بيع ولا شراء"
@@ -846,26 +918,10 @@ function OverviewPage() {
             { label: "الصافي", value: s.collections - s.supplierPayments, emphasize: true },
           ]}
         />
-
         <SummaryCard
-          title="المصروفات والإيرادات"
-          rows={[
-            { label: "إيرادات أخرى", value: s.otherIncome, tone: "in" },
-            { label: "مصروفات", value: s.expenses, tone: "out" },
-            { label: "الصافي", value: s.otherIncome - s.expenses, emphasize: true },
-          ]}
-        />
-
-        <SummaryCard
-          title="الربح"
-          hint="ربح البيع = المبيعات الإجمالية − تكلفة البضاعة. الصافي يخصم المصروفات والشحن العادي وشحن على الراسل"
-          rows={[
-            { label: "ربح البيع (قبل الشحن)", value: s.grossProfit, tone: "in" },
-            { label: "الشحن العادي", value: s.normalShipping, tone: "out" },
-            { label: "شحن على الراسل", value: s.senderShipping, tone: "out" },
-            { label: "مصروفات وتالف", value: s.expenses, tone: "out" },
-            { label: "الربح الصافي", value: s.netProfit, emphasize: true },
-          ]}
+          title="أموال داخلة"
+          hint="أموال عمل تدخل الخزينة وتؤثر على المستفيد — ليست مبيعات ولا ربح"
+          rows={[{ label: "إجمالي الأموال الداخلة", value: s.moneyIn, tone: "in", emphasize: true }]}
         />
       </div>
 

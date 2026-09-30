@@ -122,14 +122,36 @@ export const Route = createFileRoute("/api/chat")({
             `${t.occurred_at.slice(0, 10)} | ${DIRECTION[t.direction]} | ${t.amount} | ${CONTEXT[t.context]} | نوع: ${nameOf(t.type_id, typ)} | جهة: ${nameOf(t.beneficiary_id, ben)}${t.notes ? ` | ${t.notes}` : ""}`,
         );
 
+        // المصدر الحقيقي الحالي: العمليات + آثار الخزينة
+        const OPL: Record<string, string> = {
+          sale: "بيع", purchase: "شراء", sale_return: "مرتجع بيع", purchase_return: "مرتجع شراء",
+          customer_payment: "تحصيل من عميل", supplier_payment: "دفع لمورد", expense: "أموال خارجة",
+          other_income: "إيراد آخر", money_in: "أموال داخلة (أموال عمل تؤثر على المستفيد والخزينة، لكنها ليست مبيعات)",
+          stock_adjustment: "تعديل مخزون", damage: "تالف", opening_balance: "رصيد أول المدة",
+        };
+        const STL: Record<string, string> = { active: "نشطة", cancelled: "ملغاة", reversal: "عكسية" };
+        const [opsR, cashR] = await Promise.all([
+          sb.from("operations").select("operation_no, type, status, total_amount, paid_amount, reference, category, notes, occurred_at, beneficiary_id").order("occurred_at", { ascending: false }).limit(300),
+          sb.from("cash_effects").select("amount_delta, operation_id, operations(type)").limit(20000),
+        ]);
+        const opsL: AnyRow[] = opsR.data ?? [];
+        const opLines = opsL.map((o) => `#${o.operation_no ?? "-"} | ${String(o.occurred_at).slice(0, 10)} | ${OPL[o.type] ?? o.type} | ${STL[o.status] ?? o.status} | إجمالي ${o.total_amount} مدفوع ${o.paid_amount}${o.category ? ` | تصنيف: ${o.category}` : o.reference ? ` | ${o.reference}` : ""} | جهة: ${nameOf(o.beneficiary_id, ben)}${o.notes ? ` | ${o.notes}` : ""}`);
+        const cashL: AnyRow[] = cashR.data ?? [];
+        const treasury = cashL.reduce((a, c) => a + Number(c.amount_delta), 0);
+        const moneyInNet = cashL.filter((c) => c.operations?.type === "money_in").reduce((a, c) => a + Number(c.amount_delta), 0);
+
         const snapshot = [
           `تاريخ اليوم: ${new Date().toISOString().slice(0, 10)}`,
           `الرصيد الافتتاحي: ${settings.data?.opening_balance ?? 0}`,
+          `صافي حركة الخزينة من العمليات (بدون الرصيد الافتتاحي): ${treasury}`,
+          `صافي «أموال داخلة» في الخزينة (بعد خصم الملغى): ${moneyInNet}`,
           `المستفيدون (${ben.length}): ${ben.map((b) => `${b.name} (${b.kind})`).join("، ") || "لا يوجد"}`,
           `أنواع الحركة: ${typ.map((t) => `${t.name} [${t.domain}]`).join("، ") || "لا يوجد"}`,
-          `عمليات البضاعة (${goodsLines.length}):`,
+          `العمليات (آخر ${opLines.length}) — العكسية تلغي أثر الأصلية:`,
+          opLines.join("\n") || "لا يوجد",
+          `عمليات البضاعة القديمة (${goodsLines.length}):`,
           goodsLines.join("\n") || "لا يوجد",
-          `عمليات الأموال (${moneyLines.length}):`,
+          `عمليات الأموال القديمة (${moneyLines.length}):`,
           moneyLines.join("\n") || "لا يوجد",
           deliverySnapshot,
         ].join("\n");

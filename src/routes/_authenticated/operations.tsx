@@ -58,6 +58,7 @@ type OpType =
   | "supplier_payment"
   | "expense"
   | "other_income"
+  | "money_in"
   | "stock_adjustment"
   | "damage";
 
@@ -70,9 +71,11 @@ const OP_LABELS: Record<OpType, string> = {
   supplier_payment: "دفع لمورد",
   expense: "اموال خارجه",
   other_income: "إيراد آخر",
+  money_in: "أموال داخلة",
   stock_adjustment: "تعديل مخزون",
   damage: "تالف",
 };
+
 
 const ALL_OP_LABELS: Record<string, string> = {
   ...OP_LABELS,
@@ -87,7 +90,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 const ITEM_TYPES: OpType[] = ["sale", "purchase", "stock_adjustment", "damage"];
 const PAYMENT_TYPES: OpType[] = ["customer_payment", "supplier_payment"];
-const AMOUNT_ONLY_TYPES: OpType[] = ["expense", "other_income"];
+const AMOUNT_ONLY_TYPES: OpType[] = ["expense", "other_income", "money_in"];
 
 type Line = { key: string; productId: string; quantity: string };
 
@@ -130,6 +133,7 @@ function OperationsPage() {
   const [occurredAt, setOccurredAt] = useState(todayLocal());
   const [notes, setNotes] = useState("");
   const [expenseTypeId, setExpenseTypeId] = useState("");
+  const [moneyInCategory, setMoneyInCategory] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -396,6 +400,7 @@ function OperationsPage() {
         ? (moneyTypes ?? []).find((t) => t.name === o.reference)?.id ?? ""
         : "",
     );
+    setMoneyInCategory(o.type === "money_in" ? (o.category ?? o.reference ?? "") : "");
     setEditingId(o.id);
     setFormOpen(true);
   }
@@ -537,6 +542,36 @@ function OperationsPage() {
       toast.error(type === "customer_payment" ? "اختر العميل" : "اختر المورد");
       return;
     }
+
+    // أموال داخلة: خزينة فقط عبر create_money_in (فوق create_operation)
+    if (type === "money_in") {
+      if (!moneyInCategory) { toast.error("اختر التصنيف"); return; }
+      if (!notes.trim()) { toast.error("اكتب البيان / الوصف"); return; }
+      setSaving(true);
+      if (editingId) {
+        const { error: cancelErr } = await supabase.rpc("cancel_operation_cascade", {
+          p_operation_id: editingId, p_reason: "تعديل العملية من الواجهة",
+        } as never);
+        if (cancelErr) { setSaving(false); toast.error(`ما اتعدلتش: ${cancelErr.message}`); return; }
+      }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { error: miErr } = await (supabase.rpc as any)("create_money_in", {
+        p_amount: Number(amount) || 0,
+        p_category: moneyInCategory,
+        p_notes: notes.trim(),
+        p_beneficiary_id: partyId || null,
+        p_context: "business",
+      });
+      setSaving(false);
+      if (miErr) { toast.error(`ما اتسجلتش: ${miErr.message}`); return; }
+      toast.success(editingId ? "تم تعديل العملية بنجاح" : "تم تسجيل أموال داخلة بنجاح");
+      setFormOpen(false);
+      resetForm();
+      setType(null);
+      await queryClient.invalidateQueries();
+      return;
+    }
+
 
     // نثبّت سعر اللحظة داخل العملية: البيع بسعر البيع، الشراء بسعر الشراء، والتكلفة بسعر الشراء الحالي
     const items = isItemType
@@ -908,15 +943,15 @@ function OperationsPage() {
                 />
               </FormField>
 
-              {!isStockOnly && (!isAmountOnly || type === "expense") && (
+              {!isStockOnly && (!isAmountOnly || type === "expense" || type === "money_in") && (
                 <FormField
                   label={
                     type === "sale" || type === "customer_payment" || isReturn
                       ? isReturn ? "العميل (اختره أولًا)" : "العميل"
                       : type === "purchase" || type === "supplier_payment" || isPurchaseReturn
                         ? isPurchaseReturn ? "المورد (اختره أولًا)" : "المورد"
-                        : type === "expense"
-                          ? "المستفيد (اختياري)"
+                        : type === "expense" || type === "money_in"
+                          ? "المستفيد (اختياري — مرجع فقط)"
                           : "الجهة (اختياري)"
                   }
                 >
@@ -1281,6 +1316,12 @@ function OperationsPage() {
                 </FormField>
               )}
 
+              {type === "money_in" && (
+                <FormField label="البند (إجباري)">
+                  <MovementTypePicker domain="money" value={moneyInCategory} onChange={setMoneyInCategory} />
+                </FormField>
+              )}
+
               {(isPaymentType || isAmountOnly) && (
                 <FormField label={isAmountOnly ? "المبلغ (جنيه)" : "المبلغ (جنيه)"}>
                   <Input
@@ -1370,7 +1411,7 @@ function OperationsPage() {
                 </>
               )}
 
-              <FormField label={isAmountOnly ? "البيان / الوصف" : "ملاحظات (اختياري)"}>
+              <FormField label={type === "money_in" ? "البيان / الوصف (إجباري)" : isAmountOnly ? "البيان / الوصف" : "ملاحظات (اختياري)"}>
                 <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
               </FormField>
 
