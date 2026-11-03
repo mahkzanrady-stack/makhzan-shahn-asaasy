@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.17"
   }
   public: {
     Tables: {
@@ -1482,6 +1482,286 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      dev_change_log: {
+        Row: {
+          actual_change: string
+          ai_changes: string | null
+          api_changes: string | null
+          change_kind: string | null
+          change_number: number
+          code_area: string | null
+          corrects_change_id: string | null
+          created_at: string
+          db_objects_changed: string | null
+          executor: string
+          files_changed: string[]
+          id: string
+          recorded_by: string | null
+          report_id: string | null
+          request_reason: string
+          result: string | null
+          source_type: Database["public"]["Enums"]["dev_change_source"]
+          status: string
+          target_page: string | null
+          target_section: string | null
+          task_id: string | null
+          task_number: number | null
+        }
+        Insert: {
+          actual_change: string
+          ai_changes?: string | null
+          api_changes?: string | null
+          change_kind?: string | null
+          change_number?: never
+          code_area?: string | null
+          corrects_change_id?: string | null
+          created_at?: string
+          db_objects_changed?: string | null
+          executor: string
+          files_changed?: string[]
+          id?: string
+          recorded_by?: string | null
+          report_id?: string | null
+          request_reason: string
+          result?: string | null
+          source_type: Database["public"]["Enums"]["dev_change_source"]
+          status?: string
+          target_page?: string | null
+          target_section?: string | null
+          task_id?: string | null
+          task_number?: number | null
+        }
+        Update: {
+          actual_change?: string
+          ai_changes?: string | null
+          api_changes?: string | null
+          change_kind?: string | null
+          change_number?: never
+          code_area?: string | null
+          corrects_change_id?: string | null
+          created_at?: string
+          db_objects_changed?: string | null
+          executor?: string
+          files_changed?: string[]
+          id?: string
+          recorded_by?: string | null
+          report_id?: string | null
+          request_reason?: string
+          result?: string | null
+          source_type?: Database["public"]["Enums"]["dev_change_source"]
+          status?: string
+          target_page?: string | null
+          target_section?: string | null
+          task_id?: string | null
+          task_number?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dev_change_log_corrects_change_id_fkey"
+            columns: ["corrects_change_id"]
+            isOneToOne: false
+            referencedRelation: "dev_change_log"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dev_change_log_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: false
+            referencedRelation: "dev_task_reports"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dev_change_log_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "dev_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dev_master_prompt: {
+        Row: {
+          content: string
+          id: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          content?: string
+          id?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          content?: string
+          id?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      dev_prompt_editors: {
+        Row: {
+          created_at: string
+          granted_by: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          granted_by?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          granted_by?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dev_prompt_editors_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dev_task_history: {
+        Row: {
+          actor: string | null
+          created_at: string
+          details: Json
+          event: string
+          id: string
+          task_id: string
+        }
+        Insert: {
+          actor?: string | null
+          created_at?: string
+          details?: Json
+          event: string
+          id?: string
+          task_id: string
+        }
+        Update: {
+          actor?: string | null
+          created_at?: string
+          details?: Json
+          event?: string
+          id?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dev_task_history_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "dev_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dev_task_reports: {
+        Row: {
+          completion_summary: string
+          content: string
+          created_at: string
+          created_by: string | null
+          cycle: number
+          id: string
+          task_id: string
+          test_result: string
+        }
+        Insert: {
+          completion_summary: string
+          content: string
+          created_at?: string
+          created_by?: string | null
+          cycle: number
+          id?: string
+          task_id: string
+          test_result: string
+        }
+        Update: {
+          completion_summary?: string
+          content?: string
+          created_at?: string
+          created_by?: string | null
+          cycle?: number
+          id?: string
+          task_id?: string
+          test_result?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dev_task_reports_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "dev_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dev_tasks: {
+        Row: {
+          completed_at: string | null
+          completion_summary: string | null
+          created_at: string
+          created_by: string | null
+          cycle: number
+          deleted_at: string | null
+          description: string
+          id: string
+          image_path: string | null
+          status: Database["public"]["Enums"]["dev_task_status"]
+          target_page: string
+          target_section: string | null
+          task_number: number
+          task_type: Database["public"]["Enums"]["dev_task_type"]
+          test_result: string | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          completed_at?: string | null
+          completion_summary?: string | null
+          created_at?: string
+          created_by?: string | null
+          cycle?: number
+          deleted_at?: string | null
+          description: string
+          id?: string
+          image_path?: string | null
+          status?: Database["public"]["Enums"]["dev_task_status"]
+          target_page: string
+          target_section?: string | null
+          task_number?: never
+          task_type: Database["public"]["Enums"]["dev_task_type"]
+          test_result?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          completed_at?: string | null
+          completion_summary?: string | null
+          created_at?: string
+          created_by?: string | null
+          cycle?: number
+          deleted_at?: string | null
+          description?: string
+          id?: string
+          image_path?: string | null
+          status?: Database["public"]["Enums"]["dev_task_status"]
+          target_page?: string
+          target_section?: string | null
+          task_number?: never
+          task_type?: Database["public"]["Enums"]["dev_task_type"]
+          test_result?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       execution_logs: {
         Row: {
@@ -4520,6 +4800,7 @@ export type Database = {
       }
     }
     Functions: {
+      can_edit_dev_prompt: { Args: never; Returns: boolean }
       cancel_operation: {
         Args: { p_operation_id: string; p_reason?: string; p_user_id?: string }
         Returns: string
@@ -4804,6 +5085,13 @@ export type Database = {
         | "customer"
       conflict_status: "open" | "investigating" | "resolved" | "dismissed"
       decision_status: "active" | "superseded" | "reverted"
+      dev_change_source:
+        | "TASK"
+        | "DIRECT_REQUEST"
+        | "DEVELOPER_INITIATED"
+        | "VIBE_CODING_INITIATED"
+      dev_task_status: "OPEN" | "COMPLETED_CLOSED"
+      dev_task_type: "BUG" | "DEVELOPMENT"
       execution_session_status: "running" | "paused" | "completed" | "aborted"
       inv_location: "warehouse" | "agent_custody"
       inventory_direction: "in" | "out" | "adjustment"
@@ -5041,6 +5329,14 @@ export const Constants = {
       ],
       conflict_status: ["open", "investigating", "resolved", "dismissed"],
       decision_status: ["active", "superseded", "reverted"],
+      dev_change_source: [
+        "TASK",
+        "DIRECT_REQUEST",
+        "DEVELOPER_INITIATED",
+        "VIBE_CODING_INITIATED",
+      ],
+      dev_task_status: ["OPEN", "COMPLETED_CLOSED"],
+      dev_task_type: ["BUG", "DEVELOPMENT"],
       execution_session_status: ["running", "paused", "completed", "aborted"],
       inv_location: ["warehouse", "agent_custody"],
       inventory_direction: ["in", "out", "adjustment"],

@@ -18,3 +18,6 @@
 - Keep the existing Cairo typography and layout; use the balanced Dafter palette (#145DA0, #3B82A0, #21AFA1, #F3F7F8) through semantic tokens. Why: preserve familiarity while reducing glare.
 - Serve brand images from public/brand/ (local files), never CDN asset pointers, so the logo works on self-hosted deploys like Vercel. Why: /__l5e/assets-v1/ URLs only resolve on Lovable hosting.
 - Show the Add to Home Screen banner across browser pages and hide it only in standalone display mode or after successful installation. Why: installation is a website shortcut, not a native mobile app.
+- Public Supabase URL/publishable key live in src/lib/public-config.ts as fallbacks (vite.config for VITE_*, src/server.ts for server env); never put secret keys there. Why: self-hosted deploys (Vercel) must work with zero dashboard setup.
+- vite.config sets nitro preset "vercel" only when VERCEL env is present; Lovable builds stay cloudflare-module. Why: one codebase deploys to both hosts.
+- Auth gate must never call signOut for a missing session (SIGNED_OUT → router.invalidate → beforeLoad loop froze the page); only for server-rejected 401/403 tokens.

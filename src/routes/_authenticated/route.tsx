@@ -10,9 +10,21 @@ import { BrandLogo } from "@/components/brand-logo";
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async () => {
-    const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user) throw redirect({ to: "/auth" });
-    return { user: data.user };
+    // Visitors without a session, or with an expired/invalid one, go to /auth.
+    let user = null;
+    try {
+      const { data, error } = await supabase.auth.getUser();
+      if (!error) user = data.user;
+      else if (error.status === 401 || error.status === 403) {
+        // Token rejected by the server (revoked user/session): clear it locally once.
+        // Missing sessions are NOT signed out again — that would re-trigger SIGNED_OUT in a loop.
+        await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+      }
+    } catch (err) {
+      console.error("[auth] session check failed", err);
+    }
+    if (!user) throw redirect({ to: "/auth" });
+    return { user };
   },
   component: AuthenticatedLayout,
 });

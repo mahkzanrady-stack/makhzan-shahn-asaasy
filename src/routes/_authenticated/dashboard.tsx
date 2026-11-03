@@ -737,11 +737,11 @@ function OverviewPage() {
       <Accordion
         type="multiple"
         defaultValue={["sec-perf", "sec-owning", "sec-dues", "sec-status"]}
-        className="space-y-4"
+        className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2"
       >
         {/* 1. الأداء المالي */}
         <AccordionItem value="sec-perf" className="border-0">
-          <div className="overflow-hidden rounded-2xl border bg-card">
+          <div className="h-full overflow-hidden rounded-2xl border bg-card shadow-card">
             <AccordionTrigger className="gap-3 px-5 py-4 text-right hover:no-underline sm:px-6">
               <div className="flex items-center gap-3">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">1</span>
@@ -765,7 +765,7 @@ function OverviewPage() {
 
         {/* 2. ما نملكه الآن */}
         <AccordionItem value="sec-owning" className="border-0">
-          <div className="overflow-hidden rounded-2xl border bg-card">
+          <div className="h-full overflow-hidden rounded-2xl border bg-card shadow-card">
             <AccordionTrigger className="gap-3 px-5 py-4 text-right hover:no-underline sm:px-6">
               <div className="flex items-center gap-3">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">2</span>
@@ -806,7 +806,7 @@ function OverviewPage() {
 
         {/* 3. المستحقات */}
         <AccordionItem value="sec-dues" className="border-0">
-          <div className="overflow-hidden rounded-2xl border bg-card">
+          <div className="h-full overflow-hidden rounded-2xl border bg-card shadow-card">
             <AccordionTrigger className="gap-3 px-5 py-4 text-right hover:no-underline sm:px-6">
               <div className="flex items-center gap-3">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">3</span>
@@ -834,7 +834,7 @@ function OverviewPage() {
 
         {/* 4. الحالة الفعلية للمشروع */}
         <AccordionItem value="sec-status" className="border-0">
-          <div className="overflow-hidden rounded-2xl border bg-card">
+          <div className="h-full overflow-hidden rounded-2xl border bg-card shadow-card">
             <AccordionTrigger className="gap-3 px-5 py-4 text-right hover:no-underline sm:px-6">
               <div className="flex items-center gap-3">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">4</span>
