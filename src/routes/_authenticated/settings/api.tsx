@@ -158,7 +158,7 @@ function ApiSettingsPage() {
     setBusy(true);
     try {
       const result = await request("PATCH", { api_enabled: !access.api_enabled });
-      setAccess(result.data);
+      setAccess((current) => (current ? { ...current, ...result.data } : current));
       toast.success("تم تحديث حالة API");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "تعذر تحديث الحالة");
