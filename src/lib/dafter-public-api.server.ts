@@ -128,6 +128,7 @@ function getRequiredScope(method: string, path: string): ApiScope | null {
       "payments",
       "expenses",
       "reports/financial-summary",
+      "ledger",
     ].includes(path)
   )
     return "accounting.read";
@@ -252,18 +253,24 @@ async function listResource(
       table: "operations",
       columns:
         "id,operation_no,type,status,context,total_amount,paid_amount,remaining_amount,cost_amount,reference,category,notes,occurred_at,created_at,updated_at",
-      sort: ["created_at", "occurred_at", "id"],
+      sort: ["created_at", "id"],
+    },
+    ledger: {
+      table: "agent_ledger",
+      columns:
+        "id,agent_id,entry_type,amount,gross_amount,shipping_amount,order_id,receipt_id,return_id,payment_id,adjustment_id,closing_id,delivery_id,description,occurred_at,created_at,reversal_of",
+      sort: ["created_at", "id"],
     },
     shipments: {
       table: "order_deliveries",
       columns: "id,delivery_no,order_id,agent_id,value,notes,occurred_at,created_at",
-      sort: ["created_at", "occurred_at", "id"],
+      sort: ["created_at", "id"],
     },
     "inventory/movements": {
       table: "inventory_effects",
       columns:
         "id,operation_id,operation_item_id,product_id,quantity_delta,direction,unit_cost,total_cost,occurred_at,location,agent_id,order_id,source_type,source_id,created_at",
-      sort: ["created_at", "occurred_at", "id"],
+      sort: ["created_at", "id"],
     },
   };
   const config = configurations[path];
@@ -278,6 +285,34 @@ async function listResource(
   );
   let query = baseQuery;
   if (path === "customers") query = query.eq("kind", "customer");
+  if (path === "ledger") {
+    query = query.is("superseded_at", null);
+    const agentId = url.searchParams.get("agent_id");
+    if (agentId !== null) {
+      if (!isUuid(agentId)) throw new ApiError("invalid_filter", "معرّف المندوب غير صالح", 400);
+      query = query.eq("agent_id", agentId);
+    }
+    const entryType = url.searchParams.get("entry_type");
+    if (entryType !== null) {
+      const allowedEntryTypes = [
+        "receipt_value",
+        "receipt_shipping",
+        "return_value",
+        "return_shipping",
+        "payment_in",
+        "payment_out",
+        "discount",
+        "penalty",
+        "adjustment",
+        "settlement",
+        "delivery_net",
+        "sender_shipping",
+      ];
+      if (!allowedEntryTypes.includes(entryType))
+        throw new ApiError("invalid_filter", "نوع قيد الدفتر غير مسموح", 400);
+      query = query.eq("entry_type", entryType);
+    }
+  }
   if (path === "products" && url.searchParams.has("is_active")) {
     const value = url.searchParams.get("is_active");
     if (value !== "true" && value !== "false")
@@ -546,6 +581,7 @@ export async function handlePublicApiRequest(
             "GET /products",
             "GET /customers",
             "GET /operations",
+            "GET /ledger",
             "GET /shipments",
             "GET /inventory/movements",
           ],
@@ -568,6 +604,7 @@ export async function handlePublicApiRequest(
         "products",
         "customers",
         "operations",
+        "ledger",
         "shipments",
         "inventory/movements",
       ].includes(path)
