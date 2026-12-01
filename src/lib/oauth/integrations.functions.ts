@@ -83,7 +83,7 @@ export const inspectOAuthConsentFn = createServerFn({ method: "POST" })
   .inputValidator((data) => authorizeParamsSchema.parse(data))
   .handler(async ({ data }) => {
     const { validateAuthorizationRequest } = await import("./server.server");
-    const validated = validateAuthorizationRequest({
+    const validated = await validateAuthorizationRequest({
       responseType: data.response_type,
       clientId: data.client_id,
       redirectUri: data.redirect_uri,
@@ -116,10 +116,9 @@ export const decideOAuthConsentFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data) => consentDecisionSchema.parse(data))
   .handler(async ({ data, context }) => {
-    const { validateAuthorizationRequest, issueAuthorizationCode } = await import(
-      "./server.server"
-    );
-    const validated = validateAuthorizationRequest({
+    const { validateAuthorizationRequest, issueAuthorizationCode } =
+      await import("./server.server");
+    const validated = await validateAuthorizationRequest({
       responseType: data.response_type,
       clientId: data.client_id,
       redirectUri: data.redirect_uri,

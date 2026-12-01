@@ -1,5 +1,3 @@
-import type { ApprovedAppId } from "./apps";
-
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type AdminDb = any;
 
@@ -34,7 +32,7 @@ export async function logOAuthAuditEvent(
     workspaceId: string;
     ownerUserId: string;
     actorUserId?: string | null;
-    appId: ApprovedAppId;
+    appId: string;
     direction: "inbound" | "outbound";
     eventType: string;
     metadata?: Record<string, unknown>;

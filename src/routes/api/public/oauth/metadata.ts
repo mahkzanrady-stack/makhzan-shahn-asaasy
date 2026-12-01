@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { OAUTH_SCOPES } from "@/lib/oauth/apps";
+import { getOAuthServerMetadata, resolveOAuthIssuer } from "@/lib/oauth/metadata.server";
 
 export const Route = createFileRoute("/api/public/oauth/metadata")({
   server: {
@@ -10,19 +10,18 @@ export const Route = createFileRoute("/api/public/oauth/metadata")({
       },
       GET: async ({ request }) => {
         const { oauthJson } = await import("@/lib/oauth/http.server");
-        const origin = new URL(request.url).origin;
-        return oauthJson({
-          issuer: origin,
-          authorization_endpoint: `${origin}/oauth/authorize`,
-          token_endpoint: `${origin}/api/public/oauth/token`,
-          revocation_endpoint: `${origin}/api/public/oauth/revoke`,
-          introspection_endpoint: `${origin}/api/public/oauth/introspect`,
-          response_types_supported: ["code"],
-          grant_types_supported: ["authorization_code", "refresh_token"],
-          code_challenge_methods_supported: ["S256"],
-          token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post", "none"],
-          scopes_supported: [...OAUTH_SCOPES],
-        });
+        const issuer = resolveOAuthIssuer(request);
+        if (!issuer) {
+          return oauthJson(
+            {
+              error: "server_configuration_error",
+              error_description:
+                "OAuth issuer is not configured. Set OAUTH_ISSUER_URL or use a supported hosting platform URL.",
+            },
+            503,
+          );
+        }
+        return oauthJson(getOAuthServerMetadata(issuer));
       },
     },
   },

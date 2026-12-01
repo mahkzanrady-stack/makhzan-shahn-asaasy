@@ -30,6 +30,8 @@ import { Route as AuthenticatedChatIndexRouteImport } from './routes/_authentica
 import { Route as AuthenticatedChatThreadIdRouteImport } from './routes/_authenticated/chat.$threadId'
 import { Route as AuthenticatedSettingsApiRouteImport } from './routes/_authenticated/settings/api'
 import { Route as AuthenticatedSettingsIntegrationsRouteImport } from './routes/_authenticated/settings/integrations'
+import { Route as AuthenticatedSettingsOauthRouteImport } from './routes/_authenticated/settings/oauth'
+import { Route as AuthenticatedSettingsUsersRouteImport } from './routes/_authenticated/settings/users'
 import { Route as AuthenticatedSupplierSupplierIdRouteImport } from './routes/_authenticated/supplier.$supplierId'
 import { Route as ApiInternalApiAccessRouteImport } from './routes/api/internal/api-access'
 import { Route as ApiPublicOauthIntrospectRouteImport } from './routes/api/public/oauth/introspect'
@@ -148,6 +150,18 @@ const AuthenticatedSettingsIntegrationsRoute =
     path: '/settings/integrations',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedSettingsOauthRoute =
+  AuthenticatedSettingsOauthRouteImport.update({
+    id: '/settings/oauth',
+    path: '/settings/oauth',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSettingsUsersRoute =
+  AuthenticatedSettingsUsersRouteImport.update({
+    id: '/settings/users',
+    path: '/settings/users',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedSupplierSupplierIdRoute =
   AuthenticatedSupplierSupplierIdRouteImport.update({
     id: '/supplier/$supplierId',
@@ -213,6 +227,8 @@ export interface FileRoutesByFullPath {
   '/chat/$threadId': typeof AuthenticatedChatThreadIdRoute
   '/settings/api': typeof AuthenticatedSettingsApiRoute
   '/settings/integrations': typeof AuthenticatedSettingsIntegrationsRoute
+  '/settings/oauth': typeof AuthenticatedSettingsOauthRoute
+  '/settings/users': typeof AuthenticatedSettingsUsersRoute
   '/supplier/$supplierId': typeof AuthenticatedSupplierSupplierIdRoute
   '/api/internal/api-access': typeof ApiInternalApiAccessRoute
   '/chat/': typeof AuthenticatedChatIndexRoute
@@ -243,6 +259,8 @@ export interface FileRoutesByTo {
   '/chat/$threadId': typeof AuthenticatedChatThreadIdRoute
   '/settings/api': typeof AuthenticatedSettingsApiRoute
   '/settings/integrations': typeof AuthenticatedSettingsIntegrationsRoute
+  '/settings/oauth': typeof AuthenticatedSettingsOauthRoute
+  '/settings/users': typeof AuthenticatedSettingsUsersRoute
   '/supplier/$supplierId': typeof AuthenticatedSupplierSupplierIdRoute
   '/api/internal/api-access': typeof ApiInternalApiAccessRoute
   '/chat': typeof AuthenticatedChatIndexRoute
@@ -275,6 +293,8 @@ export interface FileRoutesById {
   '/_authenticated/chat/$threadId': typeof AuthenticatedChatThreadIdRoute
   '/_authenticated/settings/api': typeof AuthenticatedSettingsApiRoute
   '/_authenticated/settings/integrations': typeof AuthenticatedSettingsIntegrationsRoute
+  '/_authenticated/settings/oauth': typeof AuthenticatedSettingsOauthRoute
+  '/_authenticated/settings/users': typeof AuthenticatedSettingsUsersRoute
   '/_authenticated/supplier/$supplierId': typeof AuthenticatedSupplierSupplierIdRoute
   '/api/internal/api-access': typeof ApiInternalApiAccessRoute
   '/_authenticated/chat/': typeof AuthenticatedChatIndexRoute
@@ -307,6 +327,8 @@ export interface FileRouteTypes {
     | '/chat/$threadId'
     | '/settings/api'
     | '/settings/integrations'
+    | '/settings/oauth'
+    | '/settings/users'
     | '/supplier/$supplierId'
     | '/api/internal/api-access'
     | '/chat/'
@@ -337,6 +359,8 @@ export interface FileRouteTypes {
     | '/chat/$threadId'
     | '/settings/api'
     | '/settings/integrations'
+    | '/settings/oauth'
+    | '/settings/users'
     | '/supplier/$supplierId'
     | '/api/internal/api-access'
     | '/chat'
@@ -368,6 +392,8 @@ export interface FileRouteTypes {
     | '/_authenticated/chat/$threadId'
     | '/_authenticated/settings/api'
     | '/_authenticated/settings/integrations'
+    | '/_authenticated/settings/oauth'
+    | '/_authenticated/settings/users'
     | '/_authenticated/supplier/$supplierId'
     | '/api/internal/api-access'
     | '/_authenticated/chat/'
@@ -544,6 +570,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsIntegrationsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/settings/oauth': {
+      id: '/_authenticated/settings/oauth'
+      path: '/settings/oauth'
+      fullPath: '/settings/oauth'
+      preLoaderRoute: typeof AuthenticatedSettingsOauthRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/settings/users': {
+      id: '/_authenticated/settings/users'
+      path: '/settings/users'
+      fullPath: '/settings/users'
+      preLoaderRoute: typeof AuthenticatedSettingsUsersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/supplier/$supplierId': {
       id: '/_authenticated/supplier/$supplierId'
       path: '/supplier/$supplierId'
@@ -618,6 +658,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedChatThreadIdRoute: typeof AuthenticatedChatThreadIdRoute
   AuthenticatedSettingsApiRoute: typeof AuthenticatedSettingsApiRoute
   AuthenticatedSettingsIntegrationsRoute: typeof AuthenticatedSettingsIntegrationsRoute
+  AuthenticatedSettingsOauthRoute: typeof AuthenticatedSettingsOauthRoute
+  AuthenticatedSettingsUsersRoute: typeof AuthenticatedSettingsUsersRoute
   AuthenticatedSupplierSupplierIdRoute: typeof AuthenticatedSupplierSupplierIdRoute
   AuthenticatedChatIndexRoute: typeof AuthenticatedChatIndexRoute
 }
@@ -638,6 +680,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSettingsApiRoute: AuthenticatedSettingsApiRoute,
   AuthenticatedSettingsIntegrationsRoute:
     AuthenticatedSettingsIntegrationsRoute,
+  AuthenticatedSettingsOauthRoute: AuthenticatedSettingsOauthRoute,
+  AuthenticatedSettingsUsersRoute: AuthenticatedSettingsUsersRoute,
   AuthenticatedSupplierSupplierIdRoute: AuthenticatedSupplierSupplierIdRoute,
   AuthenticatedChatIndexRoute: AuthenticatedChatIndexRoute,
 }

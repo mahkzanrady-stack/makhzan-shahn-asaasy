@@ -1,16 +1,11 @@
-import type { ApprovedAppId, OAuthScope } from "./apps";
+import type { OAuthScope } from "./apps";
+import { generatePrefixedToken, isValidPkceChallenge, sha256Hex, verifyPkceS256 } from "./crypto";
 import {
-  constantTimeEqual,
-  generatePrefixedToken,
-  isValidPkceChallenge,
-  sha256Hex,
-  verifyPkceS256,
-} from "./crypto";
-import {
-  findApprovedAppByServerClientId,
   isRedirectUriAllowed,
   normalizeExactRedirectUri,
+  resolveOAuthServerClient,
   validateRequestedScopes,
+  verifyOAuthClientSecret,
   type ApprovedAppServerConfig,
 } from "./registry.server";
 import {
@@ -64,9 +59,18 @@ function buildErrorRedirect(
 
 export function validateAuthorizationRequest(
   input: AuthorizeRequestInput,
-): ValidatedAuthorizeRequest | InvalidAuthorizeRequest {
+  dbArg?: AdminDb,
+): Promise<ValidatedAuthorizeRequest | InvalidAuthorizeRequest> {
+  return validateAuthorizationRequestAsync(input, dbArg);
+}
+
+async function validateAuthorizationRequestAsync(
+  input: AuthorizeRequestInput,
+  dbArg?: AdminDb,
+): Promise<ValidatedAuthorizeRequest | InvalidAuthorizeRequest> {
   const clientId = input.clientId?.trim() ?? "";
-  const app = findApprovedAppByServerClientId(clientId);
+  const db = dbArg ?? (await getAdminDb());
+  const app = (await resolveOAuthServerClient(clientId, db)).app;
   if (!app) {
     return {
       ok: false,
@@ -76,7 +80,7 @@ export function validateAuthorizationRequest(
     };
   }
 
-  const rawRedirect = input.redirectUri?.trim() ?? "";
+  const rawRedirect = input.redirectUri ?? "";
   const normalizedRedirect = normalizeExactRedirectUri(rawRedirect);
   if (!normalizedRedirect || !isRedirectUriAllowed(app, normalizedRedirect)) {
     return {
@@ -93,7 +97,11 @@ export function validateAuthorizationRequest(
       ok: false,
       error: "invalid_request",
       errorDescription: "معامل الحماية state غير صالح أو مفقود.",
-      safeRedirectErrorUrl: buildErrorRedirect(normalizedRedirect, "invalid_request", state || null),
+      safeRedirectErrorUrl: buildErrorRedirect(
+        normalizedRedirect,
+        "invalid_request",
+        state || null,
+      ),
     };
   }
 
@@ -102,7 +110,11 @@ export function validateAuthorizationRequest(
       ok: false,
       error: "unsupported_response_type",
       errorDescription: "نوع الاستجابة غير مدعوم.",
-      safeRedirectErrorUrl: buildErrorRedirect(normalizedRedirect, "unsupported_response_type", state),
+      safeRedirectErrorUrl: buildErrorRedirect(
+        normalizedRedirect,
+        "unsupported_response_type",
+        state,
+      ),
     };
   }
 
@@ -137,16 +149,15 @@ export function validateAuthorizationRequest(
   };
 }
 
-function authenticateClientCredentials(
+async function authenticateClientCredentials(
   clientId: string,
   clientSecret: string | null | undefined,
-): { ok: true; app: ApprovedAppServerConfig } | { ok: false; error: string } {
-  const app = findApprovedAppByServerClientId(clientId);
+  db: AdminDb,
+): Promise<{ ok: true; app: ApprovedAppServerConfig } | { ok: false; error: string }> {
+  const app = (await resolveOAuthServerClient(clientId, db)).app;
   if (!app) return { ok: false, error: "invalid_client" };
-  if (app.serverClientSecret) {
-    if (!clientSecret || !constantTimeEqual(clientSecret, app.serverClientSecret)) {
-      return { ok: false, error: "invalid_client" };
-    }
+  if (!(await verifyOAuthClientSecret(app, clientSecret))) {
+    return { ok: false, error: "invalid_client" };
   }
   return { ok: true, app };
 }
@@ -218,7 +229,8 @@ export async function exchangeAuthorizationCode(
   },
   dbArg?: AdminDb,
 ): Promise<TokenEndpointResult> {
-  const auth = authenticateClientCredentials(params.clientId, params.clientSecret);
+  const db = dbArg ?? (await getAdminDb());
+  const auth = await authenticateClientCredentials(params.clientId, params.clientSecret, db);
   if (!auth.ok) {
     return {
       ok: false,
@@ -238,7 +250,6 @@ export async function exchangeAuthorizationCode(
     };
   }
 
-  const db = dbArg ?? (await getAdminDb());
   const codeHash = await sha256Hex(params.code);
   const nowIso = new Date().toISOString();
 
@@ -268,7 +279,7 @@ export async function exchangeAuthorizationCode(
       await logOAuthAuditEvent(db, {
         workspaceId: existing.workspace_id,
         ownerUserId: existing.owner_user_id,
-        appId: existing.app_id as ApprovedAppId,
+        appId: existing.app_id,
         direction: "inbound",
         eventType: "authorization_code_replay_detected",
       });
@@ -310,7 +321,9 @@ export async function exchangeAuthorizationCode(
   const refreshHash = await sha256Hex(refreshToken);
   const accessExpiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_SECONDS * 1000).toISOString();
   const refreshExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000).toISOString();
-  const scopes: string[] = Array.isArray(consumed.scopes) ? consumed.scopes : ["integration.connect"];
+  const scopes: string[] = Array.isArray(consumed.scopes)
+    ? consumed.scopes
+    : ["integration.connect"];
 
   const { data: connection, error: connErr } = await db
     .from("oauth_connections")
@@ -379,7 +392,8 @@ export async function refreshServerToken(
   },
   dbArg?: AdminDb,
 ): Promise<TokenEndpointResult> {
-  const auth = authenticateClientCredentials(params.clientId, params.clientSecret);
+  const db = dbArg ?? (await getAdminDb());
+  const auth = await authenticateClientCredentials(params.clientId, params.clientSecret, db);
   if (!auth.ok) {
     return {
       ok: false,
@@ -389,7 +403,6 @@ export async function refreshServerToken(
     };
   }
 
-  const db = dbArg ?? (await getAdminDb());
   const refreshHash = await sha256Hex(params.refreshToken);
   const nowIso = new Date().toISOString();
 
@@ -425,7 +438,7 @@ export async function refreshServerToken(
       await logOAuthAuditEvent(db, {
         workspaceId: reused.workspace_id,
         ownerUserId: reused.owner_user_id,
-        appId: reused.app_id as ApprovedAppId,
+        appId: reused.app_id,
         direction: "inbound",
         eventType: "refresh_token_replay_revoked_family",
       });
@@ -439,10 +452,7 @@ export async function refreshServerToken(
   }
 
   if (Date.parse(rotated.refresh_expires_at) <= Date.now()) {
-    await db
-      .from("oauth_server_tokens")
-      .update({ revoked_at: nowIso })
-      .eq("id", rotated.id);
+    await db.from("oauth_server_tokens").update({ revoked_at: nowIso }).eq("id", rotated.id);
     return {
       ok: false,
       status: 400,
@@ -496,7 +506,7 @@ export async function refreshServerToken(
   await logOAuthAuditEvent(db, {
     workspaceId: rotated.workspace_id,
     ownerUserId: rotated.owner_user_id,
-    appId: rotated.app_id as ApprovedAppId,
+    appId: rotated.app_id,
     direction: "inbound",
     eventType: "tokens_refreshed",
   });
@@ -522,10 +532,10 @@ export async function revokeServerToken(
   },
   dbArg?: AdminDb,
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  const auth = authenticateClientCredentials(params.clientId, params.clientSecret);
+  const db = dbArg ?? (await getAdminDb());
+  const auth = await authenticateClientCredentials(params.clientId, params.clientSecret, db);
   if (!auth.ok) return { ok: false, status: 401, error: "invalid_client" };
 
-  const db = dbArg ?? (await getAdminDb());
   const tokenHash = await sha256Hex(params.token);
   const nowIso = new Date().toISOString();
 
@@ -549,7 +559,7 @@ export async function revokeServerToken(
     await logOAuthAuditEvent(db, {
       workspaceId: matched.workspace_id,
       ownerUserId: matched.owner_user_id,
-      appId: matched.app_id as ApprovedAppId,
+      appId: matched.app_id,
       direction: "inbound",
       eventType: "tokens_revoked",
     });
@@ -567,7 +577,7 @@ export async function verifyOAuthAccessToken(
       active: true;
       workspaceId: string;
       ownerUserId: string;
-      appId: ApprovedAppId;
+      appId: string;
       clientId: string;
       scopes: string[];
       exp: number;
@@ -580,11 +590,19 @@ export async function verifyOAuthAccessToken(
   const hash = await sha256Hex(trimmed);
   const { data: row } = await db
     .from("oauth_server_tokens")
-    .select("id, connection_id, workspace_id, owner_user_id, app_id, client_id, scopes, access_expires_at, rotated_at, revoked_at")
+    .select(
+      "id, connection_id, workspace_id, owner_user_id, app_id, client_id, scopes, access_expires_at, rotated_at, revoked_at",
+    )
     .eq("access_token_hash", hash)
     .maybeSingle();
 
   if (!row || row.revoked_at || row.rotated_at) return { active: false };
+  const registration = (await resolveOAuthServerClient(row.client_id, db)).app;
+  if (!registration) return { active: false };
+  const tokenScopes: string[] = Array.isArray(row.scopes) ? row.scopes : [];
+  if (tokenScopes.some((scope) => !registration.allowedScopes.includes(scope as OAuthScope))) {
+    return { active: false };
+  }
   const expMs = Date.parse(row.access_expires_at);
   if (!Number.isFinite(expMs) || expMs <= Date.now()) return { active: false };
 
@@ -604,7 +622,7 @@ export async function verifyOAuthAccessToken(
     active: true,
     workspaceId: row.workspace_id,
     ownerUserId: row.owner_user_id,
-    appId: row.app_id as ApprovedAppId,
+    appId: row.app_id,
     clientId: row.client_id,
     scopes: Array.isArray(row.scopes) ? row.scopes : [],
     exp: Math.floor(expMs / 1000),
@@ -631,9 +649,10 @@ export async function introspectServerToken(
       };
     }
 > {
-  const auth = authenticateClientCredentials(params.clientId, params.clientSecret);
+  const db = dbArg ?? (await getAdminDb());
+  const auth = await authenticateClientCredentials(params.clientId, params.clientSecret, db);
   if (!auth.ok) return { ok: false, status: 401, error: "invalid_client" };
-  const verified = await verifyOAuthAccessToken(params.token, dbArg);
+  const verified = await verifyOAuthAccessToken(params.token, db);
   if (!verified.active || verified.clientId !== auth.app.serverClientId) {
     return { ok: true, body: { active: false } };
   }

@@ -6,14 +6,18 @@ import {
   type ApprovedAppId,
   type OAuthScope,
 } from "./apps";
+import { sha256Hex } from "./crypto";
+import { getAdminDb, type AdminDb } from "./workspace.server";
 
 export type ApprovedAppServerConfig = {
-  appId: ApprovedAppId;
+  appId: string;
   name: string;
   description: string;
   /** Dafter as OAuth Server: credentials & allowed redirect URIs for this external app */
   serverClientId: string;
   serverClientSecret: string | null;
+  serverClientSecretHash: string | null;
+  isPublicClient: boolean;
   allowedRedirectUris: string[];
   allowedScopes: readonly OAuthScope[];
   /** Dafter as OAuth Client: external app endpoints & Dafter's client credentials */
@@ -74,13 +78,14 @@ export function isAllowedLocalhostUrl(url: URL): boolean {
 }
 
 export function normalizeExactRedirectUri(raw: string | undefined | null): string | null {
-  const value = raw?.trim();
-  if (!value || value.length > 2048) return null;
+  const value = raw ?? "";
+  if (!value || value !== value.trim() || value.length > 2048) return null;
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" && !isAllowedLocalhostUrl(url)) return null;
     if (url.username || url.password || url.hash) return null;
-    return url.toString();
+    // Validate the URL, but preserve the registered string for OAuth's exact comparison.
+    return value;
   } catch {
     return null;
   }
@@ -94,14 +99,16 @@ function parseRedirectUriList(raw: string | undefined, baseUrl: string | null): 
   }
   if (raw) {
     for (const part of raw.split(",")) {
-      const normalized = normalizeExactRedirectUri(part);
+      const normalized = normalizeExactRedirectUri(part.trim());
       if (normalized) uris.add(normalized);
     }
   }
   return [...uris];
 }
 
-export function getApprovedAppConfig(appId: ApprovedAppId): ApprovedAppServerConfig {
+export function getApprovedAppConfig(
+  appId: ApprovedAppId,
+): ApprovedAppServerConfig & { appId: ApprovedAppId } {
   const spec = APP_ENV_SPECS[appId];
   const pub = APPROVED_APPS_PUBLIC[appId];
   const prefix = spec.envPrefix;
@@ -134,6 +141,8 @@ export function getApprovedAppConfig(appId: ApprovedAppId): ApprovedAppServerCon
     description: pub.description,
     serverClientId,
     serverClientSecret,
+    serverClientSecretHash: null,
+    isPublicClient: !serverClientSecret,
     allowedRedirectUris,
     allowedScopes: spec.allowedScopes,
     clientAuthorizeUrl,
@@ -149,9 +158,7 @@ export function listApprovedAppConfigs(): ApprovedAppServerConfig[] {
   return APPROVED_APP_IDS.map((appId) => getApprovedAppConfig(appId));
 }
 
-export function findApprovedAppByServerClientId(
-  clientId: string,
-): ApprovedAppServerConfig | null {
+export function findApprovedAppByServerClientId(clientId: string): ApprovedAppServerConfig | null {
   const trimmed = clientId.trim();
   if (!trimmed) return null;
   for (const appId of APPROVED_APP_IDS) {
@@ -159,6 +166,77 @@ export function findApprovedAppByServerClientId(
     if (config.serverClientId === trimmed) return config;
   }
   return null;
+}
+
+/** Resolve database-managed clients first, while retaining the legacy env registry. */
+export async function resolveOAuthServerClient(
+  clientId: string,
+  dbArg?: AdminDb,
+): Promise<{ app: ApprovedAppServerConfig | null; managed: boolean }> {
+  const trimmed = clientId.trim();
+  if (!trimmed) return { app: null, managed: false };
+  const db = dbArg ?? (await getAdminDb());
+  const { data, error } = await db
+    .from("oauth_server_clients")
+    .select(
+      "app_id, name, description, client_id, secret_hash, redirect_uris, allowed_scopes, is_active, is_public",
+    )
+    .eq("client_id", trimmed)
+    .maybeSingle();
+  if (error) throw error;
+  if (data) {
+    if (!data.is_active) return { app: null, managed: true };
+    const allowedScopes = (Array.isArray(data.allowed_scopes) ? data.allowed_scopes : []).filter(
+      (scope: unknown): scope is OAuthScope =>
+        typeof scope === "string" && isKnownOAuthScope(scope),
+    );
+    return {
+      managed: true,
+      app: {
+        appId: data.app_id,
+        name: data.name,
+        description: data.description ?? "",
+        serverClientId: data.client_id,
+        serverClientSecret: null,
+        serverClientSecretHash: data.secret_hash ?? null,
+        isPublicClient: Boolean(data.is_public),
+        allowedRedirectUris: Array.isArray(data.redirect_uris) ? data.redirect_uris : [],
+        allowedScopes,
+        clientAuthorizeUrl: null,
+        clientTokenUrl: null,
+        clientRevokeUrl: null,
+        outboundClientId: "",
+        outboundClientSecret: null,
+        defaultOutboundScopes: [],
+      },
+    };
+  }
+  return { app: findApprovedAppByServerClientId(trimmed), managed: false };
+}
+
+export async function verifyOAuthClientSecret(
+  config: ApprovedAppServerConfig,
+  clientSecret: string | null | undefined,
+): Promise<boolean> {
+  if (config.serverClientSecretHash) {
+    if (!clientSecret) return false;
+    return constantTimeStringEqual(await sha256Hex(clientSecret), config.serverClientSecretHash);
+  }
+  if (config.serverClientSecret) {
+    return Boolean(
+      clientSecret && constantTimeStringEqual(clientSecret, config.serverClientSecret),
+    );
+  }
+  return !clientSecret;
+}
+
+function constantTimeStringEqual(left: string, right: string): boolean {
+  const maxLength = Math.max(left.length, right.length);
+  let diff = left.length ^ right.length;
+  for (let i = 0; i < maxLength; i += 1) {
+    diff |= (left.charCodeAt(i) || 0) ^ (right.charCodeAt(i) || 0);
+  }
+  return diff === 0;
 }
 
 export function isRedirectUriAllowed(
@@ -176,7 +254,9 @@ export function validateRequestedScopes(
 ): { ok: true; scopes: OAuthScope[] } | { ok: false; error: string } {
   const trimmed = rawScope?.trim() ?? "";
   if (!trimmed) {
-    return { ok: true, scopes: ["integration.connect"] };
+    return config.allowedScopes.includes("integration.connect")
+      ? { ok: true, scopes: ["integration.connect"] }
+      : { ok: false, error: "invalid_scope" };
   }
   const parts = [...new Set(trimmed.split(/\s+/).filter(Boolean))];
   if (parts.length === 0 || parts.length > 20) {

@@ -16,9 +16,11 @@ import {
   Cable,
   Blocks,
   RefreshCw,
+  KeyRound,
+  UsersRound,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { BrandLogo } from "@/components/brand-logo";
 
@@ -62,9 +64,24 @@ function AuthenticatedLayout() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const touchStartY = useRef<number | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    void Promise.resolve(supabase.rpc("is_admin"))
+      .then(({ data, error }) => {
+        if (mounted) setIsAdmin(!error && data === true);
+      })
+      .catch(() => {
+        if (mounted) setIsAdmin(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   function handleTouchStart(event: React.TouchEvent<HTMLElement>) {
     if (refreshing) return;
@@ -104,7 +121,15 @@ function AuthenticatedLayout() {
 
   const navLinks = (onNavigate?: () => void) => (
     <nav className="flex-1 space-y-1.5 p-3">
-      {NAV.map((item) => (
+      {[
+        ...NAV,
+        ...(isAdmin
+          ? [
+              { to: "/settings/users" as const, label: "المستخدمون", icon: UsersRound },
+              { to: "/settings/oauth" as const, label: "بيانات استقبال OAuth", icon: KeyRound },
+            ]
+          : []),
+      ].map((item) => (
         <Link
           key={item.to}
           to={item.to}

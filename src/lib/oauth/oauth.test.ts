@@ -6,6 +6,7 @@ import {
   encryptOAuthSecret,
   generatePkcePair,
   parseBasicAuthHeader,
+  sha256Hex,
   verifyPkceS256,
 } from "./crypto";
 import {
@@ -30,6 +31,7 @@ import {
   listWorkspaceIntegrations,
   startOutboundOAuth,
 } from "./client.server";
+import { getOAuthServerMetadata, resolveOAuthIssuer } from "./metadata.server";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>;
@@ -42,6 +44,7 @@ function createInMemoryOAuthDb() {
     oauth_client_states: [],
     oauth_authorization_codes: [],
     oauth_server_tokens: [],
+    oauth_server_clients: [],
     oauth_audit_events: [],
   };
 
@@ -228,11 +231,180 @@ test("Approved apps registry allows Modrator and Kassebni and rejects unknown ap
     assert.equal(findApprovedAppByServerClientId("unknown_app"), null);
 
     const modrator = getApprovedAppConfig("modrator");
-    assert.equal(isRedirectUriAllowed(modrator, "https://modrator.example.com/oauth/callback"), true);
+    assert.equal(
+      isRedirectUriAllowed(modrator, "https://modrator.example.com/oauth/callback"),
+      true,
+    );
     assert.equal(isRedirectUriAllowed(modrator, "https://evil.example.com/oauth/callback"), false);
-    assert.equal(isRedirectUriAllowed(modrator, "http://modrator.example.com/oauth/callback"), false);
+    assert.equal(
+      isRedirectUriAllowed(modrator, "http://modrator.example.com/oauth/callback"),
+      false,
+    );
     assert.equal(validateRequestedScopes(modrator, "integration.connect orders.read").ok, true);
     assert.equal(validateRequestedScopes(modrator, "admin.root").ok, false);
+    const readOnlyClient = { ...modrator, allowedScopes: ["orders.read"] as const };
+    assert.deepEqual(validateRequestedScopes(readOnlyClient, null), {
+      ok: false,
+      error: "invalid_scope",
+    });
+    assert.equal(
+      isRedirectUriAllowed(modrator, "https://modrator.example.com:443/oauth/callback"),
+      false,
+    );
+  });
+});
+
+test("OAuth issuer ignores untrusted production Host and Metadata uses the configured canonical origin", () => {
+  const keys = [
+    "NODE_ENV",
+    "OAUTH_ISSUER_URL",
+    "VERCEL",
+    "VERCEL_ENV",
+    "VERCEL_URL",
+    "VERCEL_PROJECT_PRODUCTION_URL",
+    "CF_PAGES_URL",
+    "CF_PAGES_CANONICAL_URL",
+    "DEPLOY_PRIME_URL",
+    "URL",
+  ];
+  const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  try {
+    for (const key of keys) delete process.env[key];
+    process.env["NODE_ENV"] = "production";
+    const attackerRequest = new Request("https://attacker.example/path", {
+      headers: { host: "attacker.example", "x-forwarded-host": "attacker.example" },
+    });
+    assert.equal(resolveOAuthIssuer(attackerRequest), null);
+
+    process.env["OAUTH_ISSUER_URL"] = "https://oauth.daftar.example";
+    const issuer = resolveOAuthIssuer(attackerRequest);
+    assert.equal(issuer, "https://oauth.daftar.example");
+    const metadata = getOAuthServerMetadata(issuer!);
+    assert.equal(metadata.issuer, issuer);
+    assert.equal(metadata.authorization_endpoint, `${issuer}/oauth/authorize`);
+    assert.equal(metadata.token_endpoint, `${issuer}/api/public/oauth/token`);
+    assert.deepEqual(metadata.code_challenge_methods_supported, ["S256"]);
+  } finally {
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key]!;
+    }
+  }
+});
+
+test("Database-managed OAuth clients enforce their own redirect, scopes, secret hash and active state", async () => {
+  await withTestEnv(async () => {
+    const db = createInMemoryOAuthDb();
+    const secret = "dft_secret_dynamic_client_test_only";
+    db.tables["oauth_server_clients"]!.push({
+      id: "managed-client-id",
+      app_id: "partner_test_001",
+      name: "Partner Test",
+      description: "",
+      client_id: "dft_client_partner_test",
+      secret_hash: await sha256Hex(secret),
+      redirect_uris: ["https://partner.example.com/oauth/callback"],
+      allowed_scopes: ["integration.connect", "orders.read"],
+      is_active: true,
+      is_public: false,
+    });
+    const pkce = await generatePkcePair();
+    const valid = await validateAuthorizationRequest(
+      {
+        responseType: "code",
+        clientId: "dft_client_partner_test",
+        redirectUri: "https://partner.example.com/oauth/callback",
+        scope: "integration.connect orders.read",
+        state: "partner-test-state-1234",
+        codeChallenge: pkce.codeChallenge,
+        codeChallengeMethod: "S256",
+      },
+      db,
+    );
+    assert.equal(valid.ok, true);
+    if (!valid.ok) return;
+
+    const wrongRedirect = await validateAuthorizationRequest(
+      {
+        responseType: "code",
+        clientId: "dft_client_partner_test",
+        redirectUri: "https://attacker.example.com/callback",
+        scope: "integration.connect",
+        state: "partner-test-state-1234",
+        codeChallenge: pkce.codeChallenge,
+        codeChallengeMethod: "S256",
+      },
+      db,
+    );
+    assert.equal(wrongRedirect.ok, false);
+
+    const whitespaceRedirect = await validateAuthorizationRequest(
+      {
+        responseType: "code",
+        clientId: "dft_client_partner_test",
+        redirectUri: " https://partner.example.com/oauth/callback ",
+        scope: "integration.connect",
+        state: "partner-test-state-1234",
+        codeChallenge: pkce.codeChallenge,
+        codeChallengeMethod: "S256",
+      },
+      db,
+    );
+    assert.equal(whitespaceRedirect.ok, false);
+
+    const wrongScope = await validateAuthorizationRequest(
+      {
+        responseType: "code",
+        clientId: "dft_client_partner_test",
+        redirectUri: "https://partner.example.com/oauth/callback",
+        scope: "orders.write",
+        state: "partner-test-state-1234",
+        codeChallenge: pkce.codeChallenge,
+        codeChallengeMethod: "S256",
+      },
+      db,
+    );
+    assert.equal(wrongScope.ok, false);
+
+    const issued = await issueAuthorizationCode({ userId: USER_A, validated: valid }, db);
+    const denied = await exchangeAuthorizationCode(
+      {
+        clientId: "dft_client_partner_test",
+        clientSecret: "wrong-secret",
+        code: issued.code,
+        redirectUri: "https://partner.example.com/oauth/callback",
+        codeVerifier: pkce.codeVerifier,
+      },
+      db,
+    );
+    assert.equal(denied.ok, false);
+
+    const accepted = await exchangeAuthorizationCode(
+      {
+        clientId: "dft_client_partner_test",
+        clientSecret: secret,
+        code: issued.code,
+        redirectUri: "https://partner.example.com/oauth/callback",
+        codeVerifier: pkce.codeVerifier,
+      },
+      db,
+    );
+    assert.equal(accepted.ok, true);
+
+    db.tables["oauth_server_clients"]![0]!["is_active"] = false;
+    const disabled = await validateAuthorizationRequest(
+      {
+        responseType: "code",
+        clientId: "dft_client_partner_test",
+        redirectUri: "https://partner.example.com/oauth/callback",
+        scope: "integration.connect",
+        state: "partner-test-state-1234",
+        codeChallenge: pkce.codeChallenge,
+        codeChallengeMethod: "S256",
+      },
+      db,
+    );
+    assert.equal(disabled.ok, false);
   });
 });
 
@@ -242,27 +414,33 @@ test("Dafter OAuth Server enforces PKCE, prevents code replay, rotates & revokes
     const pkce = await generatePkcePair();
     const redirectUri = "https://modrator.example.com/oauth/callback";
 
-    const invalidClient = validateAuthorizationRequest({
-      responseType: "code",
-      clientId: "rogue-app",
-      redirectUri,
-      scope: "integration.connect",
-      state: "csrf-state-12345678",
-      codeChallenge: pkce.codeChallenge,
-      codeChallengeMethod: "S256",
-    });
+    const invalidClient = await validateAuthorizationRequest(
+      {
+        responseType: "code",
+        clientId: "rogue-app",
+        redirectUri,
+        scope: "integration.connect",
+        state: "csrf-state-12345678",
+        codeChallenge: pkce.codeChallenge,
+        codeChallengeMethod: "S256",
+      },
+      db,
+    );
     assert.equal(invalidClient.ok, false);
     if (!invalidClient.ok) assert.equal(invalidClient.safeRedirectErrorUrl, null);
 
-    const validated = validateAuthorizationRequest({
-      responseType: "code",
-      clientId: "modrator",
-      redirectUri,
-      scope: "integration.connect orders.read",
-      state: "csrf-state-12345678",
-      codeChallenge: pkce.codeChallenge,
-      codeChallengeMethod: "S256",
-    });
+    const validated = await validateAuthorizationRequest(
+      {
+        responseType: "code",
+        clientId: "modrator",
+        redirectUri,
+        scope: "integration.connect orders.read",
+        state: "csrf-state-12345678",
+        codeChallenge: pkce.codeChallenge,
+        codeChallengeMethod: "S256",
+      },
+      db,
+    );
     assert.equal(validated.ok, true);
     if (!validated.ok) return;
 
@@ -343,15 +521,18 @@ test("Dafter OAuth Server revokes entire token family on refresh replay and supp
     const db = createInMemoryOAuthDb();
     const pkce = await generatePkcePair();
     const redirectUri = "https://kassebni.example.com/oauth/callback";
-    const validated = validateAuthorizationRequest({
-      responseType: "code",
-      clientId: "kassebni",
-      redirectUri,
-      scope: "integration.connect",
-      state: "kassebni-state-99999",
-      codeChallenge: pkce.codeChallenge,
-      codeChallengeMethod: "S256",
-    });
+    const validated = await validateAuthorizationRequest(
+      {
+        responseType: "code",
+        clientId: "kassebni",
+        redirectUri,
+        scope: "integration.connect",
+        state: "kassebni-state-99999",
+        codeChallenge: pkce.codeChallenge,
+        codeChallengeMethod: "S256",
+      },
+      db,
+    );
     assert.equal(validated.ok, true);
     if (!validated.ok) return;
 
@@ -470,7 +651,9 @@ test("Dafter OAuth Client handles connect, CSRF isolation, encrypted storage, re
     const listB = await listWorkspaceIntegrations(USER_B, db);
     assert.equal(listB.find((i) => i.appId === "modrator")?.status, "disconnected");
 
-    const workspaceId = db.tables["api_workspaces"]!.find((w) => w["owner_user_id"] === USER_A)!["id"];
+    const workspaceId = db.tables["api_workspaces"]!.find((w) => w["owner_user_id"] === USER_A)![
+      "id"
+    ];
     const validToken = await getValidOutboundAccessToken(
       { workspaceId, ownerUserId: USER_A, appId: "modrator" },
       { db, fetchImpl: mockFetch },
