@@ -8,6 +8,8 @@ import {
   hasApiScope,
   maskSensitiveData,
   normalizeApiScopes,
+  readBodyBytesLimited,
+  RequestBodyTooLargeError,
   sha256Hex,
   signWebhook,
 } from "./api-security.ts";
@@ -74,5 +76,33 @@ test("log masking redacts credentials and private contact fields", () => {
       address: "[MASKED]",
       status: "delivered",
     },
+  );
+});
+
+test("request body byte limits apply to streamed bodies, including absent content-length", async () => {
+  const encoder = new TextEncoder();
+  const allowed = await readBodyBytesLimited(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('{"name":"ok"}'));
+        controller.close();
+      },
+    }),
+    13,
+  );
+  assert.equal(new TextDecoder().decode(allowed), '{"name":"ok"}');
+
+  await assert.rejects(
+    readBodyBytesLimited(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode("123456"));
+          controller.enqueue(encoder.encode("7890"));
+          controller.close();
+        },
+      }),
+      9,
+    ),
+    RequestBodyTooLargeError,
   );
 });

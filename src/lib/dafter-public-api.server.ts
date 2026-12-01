@@ -6,6 +6,8 @@ import {
   isUuid,
   maskSensitiveData,
   normalizeApiScopes,
+  readBodyBytesLimited,
+  RequestBodyTooLargeError,
   safeRequestId,
   sha256Hex,
 } from "@/lib/api-security";
@@ -184,7 +186,12 @@ function orderedListQuery(
   const direction = url.searchParams.get("order") ?? "desc";
   if (direction !== "asc" && direction !== "desc")
     throw new ApiError("invalid_sort", "اتجاه الفرز غير صالح", 400);
-  const cursor = decodeCursor(url.searchParams.get("cursor"));
+  let cursor: ReturnType<typeof decodeCursor>;
+  try {
+    cursor = decodeCursor(url.searchParams.get("cursor"));
+  } catch {
+    throw new ApiError("invalid_cursor", "قيمة cursor غير صالحة", 400);
+  }
   let query = admin.from(table).select(columns).eq("user_id", ownerId);
   if (createdFrom) query = query.gte("created_at", createdFrom);
   if (createdTo) query = query.lte("created_at", createdTo);
@@ -234,12 +241,12 @@ async function listResource(
       table: "products",
       columns:
         "id,name,unit,opening_stock,sale_price,purchase_price,is_active,created_at,updated_at",
-      sort: ["created_at", "id", "name"],
+      sort: ["created_at", "id"],
     },
     customers: {
       table: "beneficiaries",
       columns: "id,name,kind,phone,is_active,created_at,updated_at",
-      sort: ["created_at", "id", "name"],
+      sort: ["created_at", "id"],
     },
     operations: {
       table: "operations",
@@ -373,7 +380,15 @@ async function createOrder(
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (contentLength > 1_000_000)
     throw new ApiError("payload_too_large", "حجم الطلب أكبر من المسموح", 413);
-  const raw = await request.json().catch(() => null);
+  let raw: unknown;
+  try {
+    const bytes = await readBodyBytesLimited(request.body, 1_000_000);
+    raw = JSON.parse(new TextDecoder().decode(bytes));
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError)
+      throw new ApiError("payload_too_large", "حجم الطلب أكبر من المسموح", 413);
+    throw new ApiError("invalid_json", "جسم الطلب يجب أن يكون JSON صالحًا", 400);
+  }
   const parsed = orderCreateSchema.safeParse(raw);
   if (!parsed.success)
     throw new ApiError("validation_error", "بيانات الطلب غير صالحة", 422, parsed.error.flatten());
