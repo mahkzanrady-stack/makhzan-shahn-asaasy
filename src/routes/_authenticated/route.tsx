@@ -1,7 +1,20 @@
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
-import { Home, Package, Users, LogOut, Menu, MessageSquare, Boxes, ClipboardList, Truck, PackageCheck, Undo2 } from "lucide-react";
+import {
+  Home,
+  Package,
+  Users,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Boxes,
+  ClipboardList,
+  Truck,
+  PackageCheck,
+  Undo2,
+  Cable,
+} from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -39,6 +52,7 @@ const NAV = [
   { to: "/products", label: "المنتجات", icon: Boxes },
   { to: "/suppliers", label: "الموردون", icon: Users },
   { to: "/chat", label: "محادثة ذكية", icon: MessageSquare },
+  { to: "/settings/api", label: "الاتصال بالـ API", icon: Cable },
 ] as const;
 
 function AuthenticatedLayout() {
@@ -62,7 +76,10 @@ function AuthenticatedLayout() {
           onClick={onNavigate}
           activeOptions={{ exact: true }}
           className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-          activeProps={{ className: "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm hover:bg-sidebar-primary hover:text-sidebar-primary-foreground" }}
+          activeProps={{
+            className:
+              "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm hover:bg-sidebar-primary hover:text-sidebar-primary-foreground",
+          }}
         >
           <item.icon className="h-4 w-4 shrink-0" />
           {item.label}
@@ -104,7 +121,10 @@ function AuthenticatedLayout() {
                 <Menu className="h-5 w-5" />
               </button>
             </SheetTrigger>
-            <SheetContent side="right" className="flex w-64 flex-col border-sidebar-border bg-sidebar p-0 text-sidebar-foreground">
+            <SheetContent
+              side="right"
+              className="flex w-64 flex-col border-sidebar-border bg-sidebar p-0 text-sidebar-foreground"
+            >
               <div className="border-b border-sidebar-border px-5 py-5">
                 <BrandLogo compact lightText />
                 <p className="text-xs text-sidebar-foreground/55">حسابات ومخازن ببساطة</p>
