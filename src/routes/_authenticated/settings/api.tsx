@@ -6,7 +6,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Activity, Copy, KeyRound, LoaderCircle, Plus, ShieldCheck, X } from "lucide-react";
+import {
+  Activity,
+  Copy,
+  KeyRound,
+  LoaderCircle,
+  Pencil,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/settings/api")({
@@ -34,11 +45,34 @@ type ApiRequestLog = {
   error_code: string | null;
   created_at: string;
 };
+type ApiWebhook = {
+  id: string;
+  name: string;
+  endpoint_url: string;
+  events: string[];
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+type WebhookDelivery = {
+  id: string;
+  webhook_id: string;
+  event_type: string;
+  state: "pending" | "processing" | "succeeded" | "failed";
+  attempt_count: number;
+  last_status_code: number | null;
+  last_error: string | null;
+  next_attempt_at: string;
+  created_at: string;
+  completed_at: string | null;
+};
 type AccessData = {
   workspace_id: string;
   api_enabled: boolean;
   keys: ApiKey[];
   logs: ApiRequestLog[];
+  webhooks: ApiWebhook[];
+  deliveries: WebhookDelivery[];
 };
 const SCOPES = [
   "orders.read",
@@ -50,6 +84,7 @@ const SCOPES = [
   "accounting.read",
 ] as const;
 const BASE_URL = `${typeof window !== "undefined" ? window.location.origin : ""}/api/public/v1`;
+const WEBHOOK_EVENTS = ["order.created", "order.updated"] as const;
 
 function ApiSettingsPage() {
   const [access, setAccess] = useState<AccessData | null>(null);
@@ -60,6 +95,12 @@ function ApiSettingsPage() {
   const [environment, setEnvironment] = useState<"test" | "live">("test");
   const [scopes, setScopes] = useState<string[]>(["orders.read"]);
   const [shownKey, setShownKey] = useState<string | null>(null);
+  const [webhookCreateOpen, setWebhookCreateOpen] = useState(false);
+  const [editingWebhookId, setEditingWebhookId] = useState<string | null>(null);
+  const [webhookName, setWebhookName] = useState("");
+  const [webhookUrl, setWebhookUrl] = useState("");
+  const [webhookEvents, setWebhookEvents] = useState<string[]>(["order.created"]);
+  const [shownWebhookSecret, setShownWebhookSecret] = useState<string | null>(null);
 
   const request = useCallback(async (method: string, body?: unknown) => {
     const {
@@ -137,6 +178,100 @@ function ApiSettingsPage() {
       toast.success("تم إبطال المفتاح");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "تعذر إبطال المفتاح");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function createWebhook(event: React.FormEvent) {
+    event.preventDefault();
+    if (!webhookName.trim() || !webhookEvents.length) {
+      toast.error("أدخل اسمًا واختر حدثًا واحدًا على الأقل");
+      return;
+    }
+    setBusy(true);
+    try {
+      if (editingWebhookId) {
+        await request("PATCH", {
+          action: "update_webhook",
+          id: editingWebhookId,
+          name: webhookName.trim(),
+          endpoint_url: webhookUrl.trim(),
+          events: webhookEvents,
+        });
+        toast.success("تم تحديث Webhook");
+      } else {
+        const result = await request("POST", {
+          action: "create_webhook",
+          name: webhookName.trim(),
+          endpoint_url: webhookUrl.trim(),
+          events: webhookEvents,
+        });
+        setShownWebhookSecret(result.data.secret);
+      }
+      setWebhookCreateOpen(false);
+      setEditingWebhookId(null);
+      setWebhookName("");
+      setWebhookUrl("");
+      setWebhookEvents(["order.created"]);
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "تعذر حفظ Webhook");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function updateWebhook(id: string, patch: Record<string, unknown>) {
+    setBusy(true);
+    try {
+      await request("PATCH", { id, ...patch });
+      await load();
+      toast.success("تم تحديث Webhook");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "تعذر تحديث Webhook");
+    } finally {
+      setBusy(false);
+    }
+  }
+  function editWebhook(webhook: ApiWebhook) {
+    setEditingWebhookId(webhook.id);
+    setWebhookName(webhook.name);
+    setWebhookUrl(webhook.endpoint_url);
+    setWebhookEvents(webhook.events);
+    setWebhookCreateOpen(true);
+  }
+  async function deleteWebhook(id: string) {
+    if (!window.confirm("حذف Webhook وسجل تسليماته؟")) return;
+    setBusy(true);
+    try {
+      await request("DELETE", { action: "delete_webhook", id });
+      await load();
+      toast.success("تم حذف Webhook");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "تعذر حذف Webhook");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function rotateWebhookSecret(id: string) {
+    setBusy(true);
+    try {
+      const result = await request("PATCH", { action: "rotate_webhook_secret", id });
+      setShownWebhookSecret(result.data.secret);
+      toast.success("تم تدوير السر؛ انسخه الآن");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "تعذر تدوير السر");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function retryDelivery(id: string) {
+    setBusy(true);
+    try {
+      await request("DELETE", { action: "retry_webhook_delivery", id });
+      await load();
+      toast.success("تمت جدولة إعادة المحاولة");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "تعذرت إعادة المحاولة");
     } finally {
       setBusy(false);
     }
@@ -256,6 +391,147 @@ function ApiSettingsPage() {
                         إبطال
                       </Button>
                     )}
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-lg">Webhooks</CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  الأحداث المدعومة حاليًا: إنشاء الطلب وتحديث حالته.
+                </p>
+              </div>
+              <Button
+                onClick={() => {
+                  setEditingWebhookId(null);
+                  setWebhookName("");
+                  setWebhookUrl("");
+                  setWebhookEvents(["order.created"]);
+                  setWebhookCreateOpen(true);
+                }}
+                disabled={!access?.api_enabled || busy}
+              >
+                <Plus className="ml-2 h-4 w-4" /> إضافة Webhook
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {!access?.webhooks?.length ? (
+                <p className="py-4 text-center text-sm text-muted-foreground">
+                  لا توجد Webhooks مُعدة.
+                </p>
+              ) : (
+                access.webhooks.map((webhook) => (
+                  <div key={webhook.id} className="space-y-3 rounded-lg border p-4">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold">{webhook.name}</span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-xs ${webhook.is_active ? "bg-emerald-500/10 text-emerald-700" : "bg-muted text-muted-foreground"}`}
+                          >
+                            {webhook.is_active ? "نشط" : "متوقف"}
+                          </span>
+                        </div>
+                        <code
+                          dir="ltr"
+                          className="mt-1 block break-all text-left text-xs text-muted-foreground"
+                        >
+                          {webhook.endpoint_url}
+                        </code>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          الأحداث: {webhook.events.join("، ")}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() =>
+                            void updateWebhook(webhook.id, {
+                              action: "toggle_webhook",
+                              is_active: !webhook.is_active,
+                            })
+                          }
+                        >
+                          {webhook.is_active ? "إيقاف" : "تفعيل"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => editWebhook(webhook)}
+                        >
+                          <Pencil className="ml-1 h-4 w-4" /> تعديل
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => void rotateWebhookSecret(webhook.id)}
+                        >
+                          <RefreshCw className="ml-1 h-4 w-4" /> تدوير السر
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          disabled={busy}
+                          onClick={() => void deleteWebhook(webhook.id)}
+                        >
+                          <Trash2 className="ml-1 h-4 w-4" /> حذف
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="space-y-2 border-t pt-3">
+                      <p className="text-xs font-medium text-muted-foreground">آخر التسليمات</p>
+                      {access.deliveries
+                        .filter((delivery) => delivery.webhook_id === webhook.id)
+                        .slice(0, 5).length === 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          لا توجد محاولات تسليم مسجلة.
+                        </p>
+                      ) : (
+                        access.deliveries
+                          .filter((delivery) => delivery.webhook_id === webhook.id)
+                          .slice(0, 5)
+                          .map((delivery) => (
+                            <div
+                              key={delivery.id}
+                              className="flex flex-col gap-2 rounded-md bg-muted/40 p-2 sm:flex-row sm:items-center sm:justify-between"
+                            >
+                              <div>
+                                <span className="text-sm">{delivery.event_type}</span>
+                                <span className="mr-2 text-xs text-muted-foreground">
+                                  · {delivery.state} · المحاولة {delivery.attempt_count}
+                                </span>
+                                {delivery.last_status_code && (
+                                  <span className="mr-2 text-xs text-muted-foreground">
+                                    HTTP {delivery.last_status_code}
+                                  </span>
+                                )}
+                                {delivery.last_error && (
+                                  <p className="mt-1 break-all text-xs text-destructive">
+                                    {delivery.last_error}
+                                  </p>
+                                )}
+                              </div>
+                              {delivery.state === "failed" && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busy}
+                                  onClick={() => void retryDelivery(delivery.id)}
+                                >
+                                  إعادة المحاولة
+                                </Button>
+                              )}
+                            </div>
+                          ))
+                      )}
+                    </div>
                   </div>
                 ))
               )}
@@ -415,6 +691,113 @@ function ApiSettingsPage() {
             <Button onClick={() => shownKey && void copy(shownKey)}>
               <Copy className="ml-2 h-4 w-4" />
               نسخ المفتاح
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={webhookCreateOpen}
+        onOpenChange={(open) => {
+          setWebhookCreateOpen(open);
+          if (!open) setEditingWebhookId(null);
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editingWebhookId ? "تعديل Webhook" : "إضافة Webhook"}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={createWebhook} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="webhook-name">الاسم</Label>
+              <Input
+                id="webhook-name"
+                value={webhookName}
+                onChange={(event) => setWebhookName(event.target.value)}
+                maxLength={100}
+                placeholder="مثال: نظام المتجر"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="webhook-url">عنوان HTTPS</Label>
+              <Input
+                id="webhook-url"
+                type="url"
+                dir="ltr"
+                value={webhookUrl}
+                onChange={(event) => setWebhookUrl(event.target.value)}
+                placeholder="https://example.com/webhooks"
+                required
+              />
+            </div>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">الأحداث</legend>
+              {WEBHOOK_EVENTS.map((eventName) => (
+                <label
+                  key={eventName}
+                  className="flex items-center gap-2 rounded-md border p-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    checked={webhookEvents.includes(eventName)}
+                    onChange={(event) =>
+                      setWebhookEvents((current) =>
+                        event.target.checked
+                          ? [...current, eventName]
+                          : current.filter((item) => item !== eventName),
+                      )
+                    }
+                  />
+                  <code dir="ltr">{eventName}</code>
+                </label>
+              ))}
+            </fieldset>
+            <p className="text-xs text-muted-foreground">
+              تُرفض عناوين الشبكات الداخلية.{" "}
+              {editingWebhookId
+                ? "تغيير العنوان أو الأحداث يحفظ الإعدادات الجديدة فقط."
+                : "سيظهر سر التوقيع مرة واحدة بعد الإنشاء، فاحتفظ به بأمان."}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setWebhookCreateOpen(false)}>
+                إلغاء
+              </Button>
+              <Button type="submit" disabled={busy || !webhookEvents.length}>
+                {busy && <LoaderCircle className="ml-2 h-4 w-4 animate-spin" />}
+                {editingWebhookId ? "حفظ التغييرات" : "إنشاء"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={!!shownWebhookSecret}
+        onOpenChange={(open) => {
+          if (!open) setShownWebhookSecret(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-primary" />
+              احفظ سر Webhook الآن
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            يُستخدم هذا السر للتحقق من توقيع HMAC، ولن يظهر مرة أخرى. احفظه في مخزن أسرار آمن.
+          </p>
+          <code
+            dir="ltr"
+            className="block break-all rounded-md border bg-muted p-3 text-left text-sm"
+          >
+            {shownWebhookSecret}
+          </code>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setShownWebhookSecret(null)}>
+              تم
+            </Button>
+            <Button onClick={() => shownWebhookSecret && void copy(shownWebhookSecret)}>
+              <Copy className="ml-2 h-4 w-4" />
+              نسخ السر
             </Button>
           </div>
         </DialogContent>

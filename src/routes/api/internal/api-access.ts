@@ -1,6 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { generateApiKey, normalizeApiScopes, sha256Hex } from "@/lib/api-security";
 import type { ApiEnvironment } from "@/lib/api-security";
+import {
+  encryptWebhookSecret,
+  generateWebhookSecret,
+  validateWebhookUrl,
+} from "@/lib/webhook-security";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const json = (data: unknown, status = 200) =>
@@ -8,6 +13,18 @@ const json = (data: unknown, status = 200) =>
     status,
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
+
+type AccessBody = Record<string, unknown> & {
+  action?: unknown;
+  api_enabled?: unknown;
+  endpoint_url?: unknown;
+  environment?: unknown;
+  events?: unknown;
+  id?: unknown;
+  is_active?: unknown;
+  name?: unknown;
+  scopes?: unknown;
+};
 
 async function authenticated(request: Request) {
   const { requireApiSettingsUser } = await import("@/lib/api-user-auth.server");
@@ -85,12 +102,32 @@ async function getAccess(request: Request) {
       .order("created_at", { ascending: false })
       .limit(100);
     if (logsError) throw logsError;
+    const { data: webhooks, error: webhooksError } = await auth.db
+      .from("api_webhooks")
+      .select("id,name,endpoint_url,events,is_active,created_at,updated_at")
+      .eq("workspace_id", workspace.id)
+      .eq("owner_user_id", auth.userId)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (webhooksError) throw webhooksError;
+    const { data: deliveries, error: deliveriesError } = await auth.db
+      .from("api_webhook_deliveries")
+      .select(
+        "id,webhook_id,event_type,state,attempt_count,last_status_code,last_error,next_attempt_at,created_at,completed_at",
+      )
+      .eq("workspace_id", workspace.id)
+      .eq("owner_user_id", auth.userId)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (deliveriesError) throw deliveriesError;
     return json({
       data: {
         workspace_id: workspace.id,
         api_enabled: workspace.api_enabled,
         keys: keys ?? [],
         logs: logs ?? [],
+        webhooks: webhooks ?? [],
+        deliveries: deliveries ?? [],
       },
     });
   } catch (error) {
@@ -141,7 +178,7 @@ async function setApiEnabled(request: Request) {
 async function createKey(request: Request) {
   const auth = await authenticated(request);
   if ("response" in auth) return auth.response;
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const body = (await request.json().catch(() => null)) as AccessBody | null;
   const name = typeof body?.name === "string" ? body.name.trim() : "";
   const environment = body?.environment;
   if (!name || name.length > 80 || (environment !== "test" && environment !== "live")) {
@@ -214,7 +251,7 @@ async function createKey(request: Request) {
 async function revokeKey(request: Request) {
   const auth = await authenticated(request);
   if ("response" in auth) return auth.response;
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const body = (await request.json().catch(() => null)) as AccessBody | null;
   const id = typeof body?.id === "string" ? body.id : "";
   if (!id)
     return json({ error: { code: "invalid_request", message: "معرّف المفتاح غير صالح" } }, 400);
@@ -243,13 +280,302 @@ async function revokeKey(request: Request) {
   }
 }
 
+const supportedWebhookEvents = ["order.created", "order.updated"] as const;
+
+async function createWebhook(request: Request) {
+  const auth = await authenticated(request);
+  if ("response" in auth) return auth.response;
+  const body = (await request.json().catch(() => null)) as AccessBody | null;
+  const name = typeof body?.name === "string" ? body.name.trim() : "";
+  const events = body?.events;
+  if (
+    !name ||
+    name.length > 100 ||
+    !Array.isArray(events) ||
+    events.length < 1 ||
+    events.some(
+      (event) => !supportedWebhookEvents.includes(event as (typeof supportedWebhookEvents)[number]),
+    )
+  ) {
+    return json(
+      {
+        error: { code: "invalid_webhook", message: "أدخل اسمًا واختر حدثًا مدعومًا واحدًا على الأقل" },
+      },
+      400,
+    );
+  }
+  const encryptionKey = process.env["API_WEBHOOK_ENCRYPTION_KEY"];
+  if (!encryptionKey)
+    return json(
+      {
+        error: {
+          code: "webhook_encryption_unconfigured",
+          message: "إدارة Webhooks غير مهيأة: يلزم ضبط API_WEBHOOK_ENCRYPTION_KEY في بيئة الخادم",
+        },
+      },
+      503,
+    );
+  let endpointUrl: string;
+  try {
+    endpointUrl = await validateWebhookUrl(
+      typeof body?.endpoint_url === "string" ? body.endpoint_url : "",
+    );
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "invalid_webhook_url";
+    return json(
+      {
+        error: {
+          code,
+          message:
+            code === "webhook_https_required"
+              ? "يجب أن يكون عنوان Webhook آمنًا عبر HTTPS ومن دون بيانات اعتماد داخل الرابط"
+              : code === "webhook_private_host_blocked"
+                ? "العنوان يشير إلى نطاق أو عنوان شبكة داخلية وغير مسموح به"
+                : "تعذر التحقق من عنوان Webhook العام؛ تحقق من DNS وحاول مجددًا",
+        },
+      },
+      400,
+    );
+  }
+  try {
+    const workspace = await ensureWorkspace(auth.db, auth.userId);
+    const secret = generateWebhookSecret();
+    const secretCiphertext = await encryptWebhookSecret(secret, encryptionKey);
+    const { data: id, error } = await auth.db.rpc("dafter_api_create_webhook", {
+      p_id: null,
+      p_workspace_id: workspace.id,
+      p_owner_user_id: auth.userId,
+      p_name: name,
+      p_endpoint_url: endpointUrl,
+      p_events: [...new Set(events)] as string[],
+      p_secret_ciphertext: secretCiphertext,
+    });
+    if (error || typeof id !== "string") throw new Error("webhook_creation_failed");
+    await audit(workspace.id, auth.userId, "webhook.created", id, {
+      name,
+      events: [...new Set(events)],
+      host: new URL(endpointUrl).hostname,
+    });
+    return json({ data: { id, secret } }, 201);
+  } catch {
+    return json({ error: { code: "webhook_creation_failed", message: "تعذر إنشاء Webhook" } }, 503);
+  }
+}
+
+async function updateWebhook(request: Request) {
+  const auth = await authenticated(request);
+  if ("response" in auth) return auth.response;
+  const body = (await request.json().catch(() => null)) as AccessBody | null;
+  const id = typeof body?.id === "string" ? body.id : "";
+  const action = typeof body?.action === "string" ? body.action : "";
+  if (!id)
+    return json({ error: { code: "invalid_request", message: "معرّف Webhook غير صالح" } }, 400);
+  try {
+    const workspace = await ensureWorkspace(auth.db, auth.userId);
+    const { data: existing, error: lookupError } = await auth.db
+      .from("api_webhooks")
+      .select("id,name,endpoint_url,events,is_active")
+      .eq("id", id)
+      .eq("workspace_id", workspace.id)
+      .eq("owner_user_id", auth.userId)
+      .maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!existing) return json({ error: { code: "not_found", message: "Webhook غير موجود" } }, 404);
+
+    if (action === "toggle_webhook") {
+      if (typeof body?.is_active !== "boolean")
+        return json({ error: { code: "invalid_request", message: "حالة Webhook غير صالحة" } }, 400);
+      const { error } = await auth.db
+        .from("api_webhooks")
+        .update({ is_active: body.is_active })
+        .eq("id", id)
+        .eq("workspace_id", workspace.id)
+        .eq("owner_user_id", auth.userId);
+      if (error) throw error;
+      await audit(
+        workspace.id,
+        auth.userId,
+        body.is_active ? "webhook.enabled" : "webhook.disabled",
+        id,
+        {},
+      );
+      return json({ data: { id, is_active: body.is_active } });
+    }
+
+    if (action === "rotate_webhook_secret") {
+      const encryptionKey = process.env["API_WEBHOOK_ENCRYPTION_KEY"];
+      if (!encryptionKey)
+        return json(
+          {
+            error: {
+              code: "webhook_encryption_unconfigured",
+              message: "مفتاح تشفير Webhooks غير مهيأ على الخادم",
+            },
+          },
+          503,
+        );
+      const secret = generateWebhookSecret();
+      const secretCiphertext = await encryptWebhookSecret(secret, encryptionKey);
+      const { error } = await auth.db.from("api_webhook_secrets").upsert(
+        {
+          webhook_id: id,
+          secret_ciphertext: secretCiphertext,
+          key_version: "v1",
+          rotated_at: new Date().toISOString(),
+        },
+        { onConflict: "webhook_id" },
+      );
+      if (error) throw error;
+      await audit(workspace.id, auth.userId, "webhook.secret_rotated", id, {});
+      return json({ data: { id, secret } });
+    }
+
+    if (action === "update_webhook") {
+      const name = typeof body?.name === "string" ? body.name.trim() : "";
+      const events = body?.events;
+      if (
+        !name ||
+        name.length > 100 ||
+        !Array.isArray(events) ||
+        events.length < 1 ||
+        events.some(
+          (event) =>
+            !supportedWebhookEvents.includes(event as (typeof supportedWebhookEvents)[number]),
+        )
+      ) {
+        return json(
+          { error: { code: "invalid_webhook", message: "بيانات Webhook غير صالحة" } },
+          400,
+        );
+      }
+      const endpointUrl = await validateWebhookUrl(
+        typeof body?.endpoint_url === "string" ? body.endpoint_url : "",
+      );
+      const { data, error } = await auth.db
+        .from("api_webhooks")
+        .update({ name, endpoint_url: endpointUrl, events: [...new Set(events)] })
+        .eq("id", id)
+        .eq("workspace_id", workspace.id)
+        .eq("owner_user_id", auth.userId)
+        .select("id,name,endpoint_url,events,is_active,updated_at")
+        .single();
+      if (error) throw error;
+      await audit(workspace.id, auth.userId, "webhook.updated", id, {
+        name,
+        events: [...new Set(events)],
+      });
+      return json({ data });
+    }
+    return json({ error: { code: "invalid_action", message: "عملية Webhook غير مدعومة" } }, 400);
+  } catch (error) {
+    console.error(
+      "[api-access] webhook update failed",
+      error instanceof Error ? error.message : "unknown",
+    );
+    return json({ error: { code: "webhook_update_failed", message: "تعذر تحديث Webhook" } }, 503);
+  }
+}
+
+async function deleteWebhook(request: Request) {
+  const auth = await authenticated(request);
+  if ("response" in auth) return auth.response;
+  const body = (await request.json().catch(() => null)) as AccessBody | null;
+  const id = typeof body?.id === "string" ? body.id : "";
+  if (!id)
+    return json({ error: { code: "invalid_request", message: "معرّف Webhook غير صالح" } }, 400);
+  try {
+    const workspace = await ensureWorkspace(auth.db, auth.userId);
+    const { data, error } = await auth.db
+      .from("api_webhooks")
+      .delete()
+      .eq("id", id)
+      .eq("workspace_id", workspace.id)
+      .eq("owner_user_id", auth.userId)
+      .select("id")
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return json({ error: { code: "not_found", message: "Webhook غير موجود" } }, 404);
+    await audit(workspace.id, auth.userId, "webhook.deleted", id, {});
+    return json({ data: { id, deleted: true } });
+  } catch {
+    return json({ error: { code: "webhook_delete_failed", message: "تعذر حذف Webhook" } }, 503);
+  }
+}
+
+async function retryWebhookDelivery(request: Request) {
+  const auth = await authenticated(request);
+  if ("response" in auth) return auth.response;
+  const body = (await request.json().catch(() => null)) as AccessBody | null;
+  const id = typeof body?.id === "string" ? body.id : "";
+  if (!id)
+    return json(
+      { error: { code: "invalid_request", message: "معرّف محاولة الإرسال غير صالح" } },
+      400,
+    );
+  try {
+    const workspace = await ensureWorkspace(auth.db, auth.userId);
+    const { data: failedDelivery, error: deliveryError } = await auth.db
+      .from("api_webhook_deliveries")
+      .select("id,state")
+      .eq("id", id)
+      .eq("workspace_id", workspace.id)
+      .eq("owner_user_id", auth.userId)
+      .maybeSingle();
+    if (deliveryError) throw deliveryError;
+    if (!failedDelivery)
+      return json({ error: { code: "not_found", message: "محاولة الإرسال غير موجودة" } }, 404);
+    if (failedDelivery.state !== "failed")
+      return json(
+        { error: { code: "invalid_state", message: "يمكن إعادة المحاولة للفشل فقط" } },
+        409,
+      );
+    const { data, error } = await auth.db.rpc("dafter_api_retry_webhook_delivery", {
+      p_owner_user_id: auth.userId,
+      p_delivery_id: id,
+    });
+    if (error) throw error;
+    if (!data)
+      return json({ error: { code: "retry_conflict", message: "تعذر جدولة إعادة المحاولة" } }, 409);
+    await audit(workspace.id, auth.userId, "webhook.delivery_retry_scheduled", id, {});
+    return json({ data: { id, state: "pending" } });
+  } catch {
+    return json({ error: { code: "retry_failed", message: "تعذر إعادة المحاولة" } }, 503);
+  }
+}
+
+async function postAccessRequest(request: Request) {
+  const body = (await request
+    .clone()
+    .json()
+    .catch(() => null)) as AccessBody | null;
+  return body?.action === "create_webhook" ? createWebhook(request) : createKey(request);
+}
+
+async function patchAccessRequest(request: Request) {
+  const body = (await request
+    .clone()
+    .json()
+    .catch(() => null)) as AccessBody | null;
+  return typeof body?.api_enabled === "boolean" ? setApiEnabled(request) : updateWebhook(request);
+}
+
+async function deleteAccessRequest(request: Request) {
+  const body = (await request
+    .clone()
+    .json()
+    .catch(() => null)) as AccessBody | null;
+  if (body?.action === "delete_webhook") return deleteWebhook(request);
+  if (body?.action === "retry_webhook_delivery") return retryWebhookDelivery(request);
+  return revokeKey(request);
+}
+
 export const Route = createFileRoute("/api/internal/api-access")({
   server: {
     handlers: {
       GET: ({ request }) => getAccess(request),
-      PATCH: ({ request }) => setApiEnabled(request),
-      POST: ({ request }) => createKey(request),
-      DELETE: ({ request }) => revokeKey(request),
+      PATCH: ({ request }) => patchAccessRequest(request),
+      POST: ({ request }) => postAccessRequest(request),
+      DELETE: ({ request }) => deleteAccessRequest(request),
     },
   },
 });

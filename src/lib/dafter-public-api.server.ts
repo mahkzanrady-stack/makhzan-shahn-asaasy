@@ -302,8 +302,8 @@ async function listResource(
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
   const nextCursor =
-    hasMore && last && typeof last.id === "string" && typeof last.created_at === "string"
-      ? encodeCursor({ id: last.id, created_at: last.created_at })
+    hasMore && last && typeof last["id"] === "string" && typeof last["created_at"] === "string"
+      ? encodeCursor({ id: last["id"], created_at: last["created_at"] })
       : null;
   return success(page, requestId, { limit, next_cursor: nextCursor, has_more: hasMore });
 }
@@ -347,7 +347,7 @@ async function readSingle(admin: any, ownerId: string, path: string, requestId: 
       columns: "id,name,kind,phone,is_active,created_at,updated_at",
     },
   };
-  const config = map[collection];
+  const config = map[collection ?? ""];
   if (!config || subresource) throw new ApiError("not_found", "المسار غير موجود", 404);
   let query = admin.from(config.table).select(config.columns).eq("id", id).eq("user_id", ownerId);
   if (collection === "customers") query = query.eq("kind", "customer");
@@ -423,7 +423,12 @@ async function createOrder(
     );
   }
   const result = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
-  return success(result.data ?? result, requestId, {}, Number(result.status) === 200 ? 200 : 201);
+  return success(
+    result["data"] ?? result,
+    requestId,
+    {},
+    Number(result["status"]) === 200 ? 200 : 201,
+  );
 }
 
 export async function handlePublicApiRequest(
