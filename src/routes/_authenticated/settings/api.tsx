@@ -93,6 +93,7 @@ function ApiSettingsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [environment, setEnvironment] = useState<"test" | "live">("test");
+  const [expiresAt, setExpiresAt] = useState("");
   const [scopes, setScopes] = useState<string[]>(["orders.read"]);
   const [shownKey, setShownKey] = useState<string | null>(null);
   const [webhookCreateOpen, setWebhookCreateOpen] = useState(false);
@@ -157,10 +158,16 @@ function ApiSettingsPage() {
     }
     setBusy(true);
     try {
-      const result = await request("POST", { name: newName.trim(), environment, scopes });
+      const result = await request("POST", {
+        name: newName.trim(),
+        environment,
+        scopes,
+        expires_at: expiresAt ? `${expiresAt}T23:59:59.000Z` : null,
+      });
       setShownKey(result.data.key);
       setCreateOpen(false);
       setNewName("");
+      setExpiresAt("");
       setScopes(["orders.read"]);
       await load();
     } catch (error) {
@@ -178,6 +185,20 @@ function ApiSettingsPage() {
       toast.success("تم إبطال المفتاح");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "تعذر إبطال المفتاح");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function rotateKey(id: string) {
+    if (!window.confirm("سيُبطل هذا المفتاح فورًا ويُنشئ بديلًا بنفس الصلاحيات. هل تتابع؟")) return;
+    setBusy(true);
+    try {
+      const result = await request("PATCH", { action: "rotate_key", id });
+      setShownKey(result.data.key);
+      await load();
+      toast.success("تم تدوير المفتاح؛ انسخ القيمة الجديدة الآن");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "تعذر تدوير المفتاح");
     } finally {
       setBusy(false);
     }
@@ -381,15 +402,26 @@ function ApiSettingsPage() {
                       </p>
                     </div>
                     {!key.revoked_at && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void revokeKey(key.id)}
-                      >
-                        <X className="ml-2 h-4 w-4" />
-                        إبطال
-                      </Button>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void rotateKey(key.id)}
+                        >
+                          <RefreshCw className="ml-2 h-4 w-4" />
+                          تدوير
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void revokeKey(key.id)}
+                        >
+                          <X className="ml-2 h-4 w-4" />
+                          إبطال
+                        </Button>
+                      </div>
                     )}
                   </div>
                 ))
@@ -628,6 +660,16 @@ function ApiSettingsPage() {
                 <option value="test">اختبار</option>
                 <option value="live">مباشر</option>
               </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="key-expires-at">تاريخ الانتهاء (اختياري)</Label>
+              <Input
+                id="key-expires-at"
+                type="date"
+                value={expiresAt}
+                onChange={(e) => setExpiresAt(e.target.value)}
+                min={new Date(Date.now() + 86400000).toISOString().slice(0, 10)}
+              />
             </div>
             <fieldset className="space-y-3">
               <legend className="text-sm font-medium">الصلاحيات</legend>

@@ -20,6 +20,7 @@ type AccessBody = Record<string, unknown> & {
   endpoint_url?: unknown;
   environment?: unknown;
   events?: unknown;
+  expires_at?: unknown;
   id?: unknown;
   is_active?: unknown;
   name?: unknown;
@@ -181,11 +182,26 @@ async function createKey(request: Request) {
   const body = (await request.json().catch(() => null)) as AccessBody | null;
   const name = typeof body?.name === "string" ? body.name.trim() : "";
   const environment = body?.environment;
+  const expiresAt = body?.expires_at;
   if (!name || name.length > 80 || (environment !== "test" && environment !== "live")) {
     return json(
       { error: { code: "invalid_request", message: "أدخل اسمًا وبيئة صالحة للمفتاح" } },
       400,
     );
+  }
+  if (expiresAt !== undefined && expiresAt !== null && typeof expiresAt !== "string") {
+    return json({ error: { code: "invalid_expiry", message: "تاريخ الانتهاء غير صالح" } }, 400);
+  }
+  let normalizedExpiresAt: string | null = null;
+  if (typeof expiresAt === "string" && expiresAt.trim()) {
+    const parsedExpiry = new Date(expiresAt);
+    if (!Number.isFinite(parsedExpiry.getTime()) || parsedExpiry.getTime() <= Date.now()) {
+      return json(
+        { error: { code: "invalid_expiry", message: "يجب أن يكون تاريخ الانتهاء في المستقبل" } },
+        400,
+      );
+    }
+    normalizedExpiresAt = parsedExpiry.toISOString();
   }
   let scopes;
   try {
@@ -228,6 +244,7 @@ async function createKey(request: Request) {
         key_hash: keyHash,
         last_four: key.slice(-4),
         scopes,
+        expires_at: normalizedExpiresAt,
       })
       .select("id,name,environment,scopes,last_four,created_at,expires_at")
       .single();
@@ -245,6 +262,73 @@ async function createKey(request: Request) {
       error instanceof Error ? error.message : "unknown",
     );
     return json({ error: { code: "key_creation_failed", message: "تعذر إنشاء المفتاح" } }, 503);
+  }
+}
+
+async function rotateKey(request: Request) {
+  const auth = await authenticated(request);
+  if ("response" in auth) return auth.response;
+  const body = (await request.json().catch(() => null)) as AccessBody | null;
+  const id = typeof body?.id === "string" ? body.id : "";
+  if (!id)
+    return json({ error: { code: "invalid_request", message: "معرّف المفتاح غير صالح" } }, 400);
+  try {
+    const workspace = await ensureWorkspace(auth.db, auth.userId);
+    const { data: oldKey, error: lookupError } = await auth.db
+      .from("api_keys")
+      .select("id,name,environment,scopes,expires_at")
+      .eq("id", id)
+      .eq("workspace_id", workspace.id)
+      .eq("owner_user_id", auth.userId)
+      .is("revoked_at", null)
+      .maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!oldKey)
+      return json({ error: { code: "not_found", message: "المفتاح غير موجود أو مبطل" } }, 404);
+    const key = await generateApiKey(oldKey.environment as ApiEnvironment);
+    const { data, error } = await auth.db
+      .from("api_keys")
+      .insert({
+        workspace_id: workspace.id,
+        owner_user_id: auth.userId,
+        name: oldKey.name,
+        environment: oldKey.environment,
+        key_prefix: key.slice(0, 16),
+        key_hash: await sha256Hex(key),
+        last_four: key.slice(-4),
+        scopes: oldKey.scopes,
+        expires_at: oldKey.expires_at,
+      })
+      .select("id,name,environment,scopes,last_four,created_at,expires_at")
+      .single();
+    if (error) throw error;
+    const { error: revokeError } = await auth.db
+      .from("api_keys")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("id", oldKey.id)
+      .eq("workspace_id", workspace.id)
+      .eq("owner_user_id", auth.userId)
+      .is("revoked_at", null);
+    if (revokeError) {
+      await auth.db
+        .from("api_keys")
+        .delete()
+        .eq("id", data.id)
+        .eq("workspace_id", workspace.id)
+        .eq("owner_user_id", auth.userId);
+      throw revokeError;
+    }
+    await audit(workspace.id, auth.userId, "api_key.rotated", oldKey.id, {
+      replacement_id: data.id,
+      environment: oldKey.environment,
+    });
+    return json({ data: { key, metadata: data, replaced_key_id: oldKey.id } }, 201);
+  } catch (error) {
+    console.error(
+      "[api-access] key rotation failed",
+      error instanceof Error ? error.message : "unknown",
+    );
+    return json({ error: { code: "key_rotation_failed", message: "تعذر تدوير المفتاح" } }, 503);
   }
 }
 
@@ -556,7 +640,9 @@ async function patchAccessRequest(request: Request) {
     .clone()
     .json()
     .catch(() => null)) as AccessBody | null;
-  return typeof body?.api_enabled === "boolean" ? setApiEnabled(request) : updateWebhook(request);
+  if (typeof body?.api_enabled === "boolean") return setApiEnabled(request);
+  if (body?.action === "rotate_key") return rotateKey(request);
+  return updateWebhook(request);
 }
 
 async function deleteAccessRequest(request: Request) {
