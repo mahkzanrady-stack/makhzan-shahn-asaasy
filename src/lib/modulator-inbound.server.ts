@@ -154,13 +154,29 @@ export async function handleModulatorInboundWebhook(request: Request) {
       })
       .select("id")
       .maybeSingle();
-    if (insertError?.code === "23505")
-      return json(
-        { data: { received: true, processed: true, duplicate: true, event_id: event.id } },
-        200,
-        requestId,
-      );
-    if (insertError || !inserted) throw insertError ?? new Error("event_claim_failed");
+    if (insertError?.code === "23505") {
+      const { data: existingEvent, error: existingError } = await db
+        .from("api_inbound_events")
+        .select("id,status")
+        .eq("integration_id", integration.id)
+        .eq("provider_event_id", event.id)
+        .maybeSingle();
+      if (existingError || !existingEvent) throw existingError ?? new Error("event_lookup_failed");
+      if (existingEvent.status === "processed" || existingEvent.status === "ignored")
+        return json(
+          { data: { received: true, processed: true, duplicate: true, event_id: event.id } },
+          200,
+          requestId,
+        );
+      const { error: reclaimError } = await db
+        .from("api_inbound_events")
+        .update({ status: "received", error_code: null, error_message: null })
+        .eq("id", existingEvent.id);
+      if (reclaimError) throw reclaimError;
+      inserted = existingEvent;
+    }
+    if (insertError && insertError.code !== "23505") throw insertError;
+    if (!inserted) throw new Error("event_claim_failed");
     inboundEventId = inserted.id;
 
     let orderId: string;
