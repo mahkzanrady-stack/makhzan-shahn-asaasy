@@ -56,6 +56,27 @@ type WebhookDelivery = {
   created_at: string;
   completed_at: string | null;
 };
+type InboundIntegration = {
+  id: string;
+  name: string;
+  provider: string;
+  is_active: boolean;
+  accepted_events: string[];
+  last_received_at: string | null;
+  success_count: number;
+  failure_count: number;
+};
+type InboundEvent = {
+  id: string;
+  provider_event_id: string;
+  event_type: string;
+  source_order_id: string | null;
+  status: string;
+  error_code: string | null;
+  error_message: string | null;
+  received_at: string;
+  processed_at: string | null;
+};
 type AccessData = {
   workspace_id: string;
   api_enabled: boolean;
@@ -63,6 +84,8 @@ type AccessData = {
   logs: ApiRequestLog[];
   webhooks: ApiWebhook[];
   deliveries: WebhookDelivery[];
+  inbound_integration: InboundIntegration | null;
+  inbound_events: InboundEvent[];
 };
 const SCOPES = [
   "orders.read",
@@ -93,6 +116,8 @@ function ApiSettingsPage() {
   const [webhookEvents, setWebhookEvents] = useState<string[]>(["order.created"]);
   const [webhookEnabled, setWebhookEnabled] = useState(true);
   const [shownWebhookSecret, setShownWebhookSecret] = useState<string | null>(null);
+  const [inboundName, setInboundName] = useState("Modulator");
+  const [shownInboundSecret, setShownInboundSecret] = useState<string | null>(null);
 
   const request = useCallback(async (method: string, body?: unknown) => {
     const {
@@ -298,6 +323,56 @@ function ApiSettingsPage() {
       toast.success("تمت جدولة إعادة المحاولة");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "تعذرت إعادة المحاولة");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function createInbound() {
+    setBusy(true);
+    try {
+      const result = await request("POST", {
+        action: "create_inbound",
+        name: inboundName.trim() || "Modulator",
+      });
+      setShownInboundSecret(result.data.secret);
+      await load();
+      toast.success("تم إنشاء ربط استقبال Modulator؛ انسخ السر الآن");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "تعذر إنشاء الربط");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function updateInbound(action: string, extra: Record<string, unknown> = {}) {
+    if (!access?.inbound_integration) return;
+    setBusy(true);
+    try {
+      const result = await request("PATCH", {
+        action,
+        id: access.inbound_integration.id,
+        ...extra,
+      });
+      if (action === "rotate_inbound_secret") setShownInboundSecret(result.data.secret);
+      await load();
+      toast.success(
+        action === "toggle_inbound" ? "تم تحديث حالة الاستقبال" : "تم تدوير السر؛ انسخه الآن",
+      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "تعذر تحديث الربط");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function deleteInbound() {
+    if (!access?.inbound_integration || !window.confirm("حذف ربط Modulator وسجل أحداثه؟")) return;
+    setBusy(true);
+    try {
+      await request("DELETE", { action: "delete_inbound", id: access.inbound_integration.id });
+      setShownInboundSecret(null);
+      await load();
+      toast.success("تم حذف الربط");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "تعذر حذف الربط");
     } finally {
       setBusy(false);
     }
@@ -547,6 +622,135 @@ function ApiSettingsPage() {
                     </div>
                   ))}
                 </div>
+              )}
+            </CardContent>
+          </Card>
+          <Card className="overflow-hidden rounded-2xl border-2 border-primary/30 shadow-sm">
+            <CardHeader className="pb-3 text-right">
+              <CardTitle className="text-lg">استقبال الطلبات من Modulator</CardTitle>
+              <p className="mt-1 text-sm leading-7 text-muted-foreground">
+                يستقبل دفتر الطلبات الجديدة وتحديثات الإلغاء من Modulator عبر Webhook آمن.
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {!access?.inbound_integration ? (
+                <div className="space-y-3">
+                  <Input
+                    value={inboundName}
+                    onChange={(event) => setInboundName(event.target.value)}
+                    placeholder="اسم الربط"
+                    maxLength={100}
+                  />
+                  <Button
+                    type="button"
+                    onClick={() => void createInbound()}
+                    disabled={busy || !access?.api_enabled}
+                    className="rounded-xl"
+                  >
+                    إنشاء رابط الاستقبال
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold">{access.inbound_integration.name}</span>
+                    <Switch
+                      checked={access.inbound_integration.is_active}
+                      onCheckedChange={(checked) =>
+                        void updateInbound("toggle_inbound", { is_active: checked })
+                      }
+                      disabled={busy}
+                      aria-label="تفعيل استقبال Modulator"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs">رابط Webhook الذي تضعه في Modulator</Label>
+                    <div className="flex items-center gap-2">
+                      <code
+                        dir="ltr"
+                        className="flex min-w-0 flex-1 items-center rounded-xl border bg-muted/40 px-3 py-3 text-left text-xs break-all"
+                      >{`${BASE_URL.replace("/api/public/v1", "")}/api/integrations/modulator/orders/${access.workspace_id}`}</code>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        onClick={() =>
+                          void copy(
+                            `${window.location.origin}/api/integrations/modulator/orders/${access.workspace_id}`,
+                          )
+                        }
+                        aria-label="نسخ رابط الاستقبال"
+                      >
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs">سر توقيع Modulator</Label>
+                    <div className="flex items-center gap-2">
+                      <Input dir="ltr" value={shownInboundSecret ?? "••••••••••••••••"} readOnly />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => shownInboundSecret && void copy(shownInboundSecret)}
+                        disabled={!shownInboundSecret}
+                      >
+                        نسخ السر
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      ضع هذا السر في ربط Modulator الصادر. لا يظهر مجددًا بعد إغلاق الرسالة.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                    <span>الأحداث: order.created و order.updated (إلغاء)</span>
+                    <span>· نجاح: {access.inbound_integration.success_count}</span>
+                    <span>· فشل: {access.inbound_integration.failure_count}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => void updateInbound("rotate_inbound_secret")}
+                      disabled={busy}
+                    >
+                      تدوير السر
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      onClick={() => void deleteInbound()}
+                      disabled={busy}
+                    >
+                      حذف الربط
+                    </Button>
+                  </div>
+                  {access.inbound_events.length > 0 && (
+                    <div className="max-h-52 space-y-2 overflow-y-auto border-t pt-3">
+                      {access.inbound_events.slice(0, 10).map((event) => (
+                        <div
+                          key={event.id}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 p-2 text-xs"
+                        >
+                          <span dir="ltr">
+                            {event.event_type} · {event.source_order_id ?? "—"}
+                          </span>
+                          <span
+                            className={
+                              event.status === "processed"
+                                ? "text-emerald-700"
+                                : event.status === "failed"
+                                  ? "text-destructive"
+                                  : "text-muted-foreground"
+                            }
+                          >
+                            {event.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </CardContent>
           </Card>

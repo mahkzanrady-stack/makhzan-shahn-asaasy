@@ -25,6 +25,7 @@ type AccessBody = Record<string, unknown> & {
   is_active?: unknown;
   name?: unknown;
   scopes?: unknown;
+  accepted_events?: unknown;
 };
 
 async function authenticated(request: Request) {
@@ -111,6 +112,27 @@ async function getAccess(request: Request) {
       .order("created_at", { ascending: false })
       .limit(100);
     if (webhooksError) throw webhooksError;
+    const { data: inboundIntegrations, error: inboundError } = await auth.db
+      .from("api_inbound_integrations")
+      .select(
+        "id,name,provider,is_active,accepted_events,last_received_at,success_count,failure_count,created_at,updated_at",
+      )
+      .eq("workspace_id", workspace.id)
+      .eq("owner_user_id", auth.userId)
+      .limit(1);
+    if (inboundError) throw inboundError;
+    const inboundIntegration = inboundIntegrations?.[0] ?? null;
+    const { data: inboundEvents, error: inboundEventsError } = inboundIntegration
+      ? await auth.db
+          .from("api_inbound_events")
+          .select(
+            "id,provider_event_id,event_type,source_order_id,status,error_code,error_message,target_order_id,received_at,processed_at",
+          )
+          .eq("integration_id", inboundIntegration.id)
+          .order("received_at", { ascending: false })
+          .limit(50)
+      : { data: [], error: null };
+    if (inboundEventsError) throw inboundEventsError;
     const { data: deliveries, error: deliveriesError } = await auth.db
       .from("api_webhook_deliveries")
       .select(
@@ -129,6 +151,8 @@ async function getAccess(request: Request) {
         logs: logs ?? [],
         webhooks: webhooks ?? [],
         deliveries: deliveries ?? [],
+        inbound_integration: inboundIntegration,
+        inbound_events: inboundEvents ?? [],
       },
     });
   } catch (error) {
@@ -627,12 +651,137 @@ async function retryWebhookDelivery(request: Request) {
   }
 }
 
+async function createInboundIntegration(request: Request) {
+  const auth = await authenticated(request);
+  if ("response" in auth) return auth.response;
+  const body = (await request.json().catch(() => null)) as AccessBody | null;
+  const name = typeof body?.name === "string" ? body.name.trim() : "";
+  if (!name || name.length > 100)
+    return json({ error: { code: "invalid_inbound", message: "أدخل اسم الربط" } }, 400);
+  const encryptionKey = process.env["API_WEBHOOK_ENCRYPTION_KEY"];
+  if (!encryptionKey)
+    return json(
+      {
+        error: {
+          code: "webhook_encryption_unconfigured",
+          message: "مفتاح تشفير Webhooks غير مهيأ على الخادم",
+        },
+      },
+      503,
+    );
+  try {
+    const workspace = await ensureWorkspace(auth.db, auth.userId);
+    const secret = generateWebhookSecret();
+    const { data, error } = await auth.db
+      .from("api_inbound_integrations")
+      .upsert(
+        {
+          workspace_id: workspace.id,
+          owner_user_id: auth.userId,
+          provider: "modulator",
+          name,
+          secret_ciphertext: await encryptWebhookSecret(secret, encryptionKey),
+          accepted_events: ["order.created", "order.updated"],
+          is_active: true,
+        },
+        { onConflict: "workspace_id,provider" },
+      )
+      .select("id,name,is_active,accepted_events")
+      .single();
+    if (error) throw error;
+    await audit(workspace.id, auth.userId, "inbound_integration.created", data.id, {
+      provider: "modulator",
+    });
+    return json({ data: { integration: data, secret } }, 201);
+  } catch (error) {
+    console.error(
+      "[api-access] inbound create failed",
+      error instanceof Error ? error.message : "unknown",
+    );
+    return json(
+      { error: { code: "inbound_creation_failed", message: "تعذر إنشاء ربط Modulator" } },
+      503,
+    );
+  }
+}
+
+async function updateInboundIntegration(request: Request) {
+  const auth = await authenticated(request);
+  if ("response" in auth) return auth.response;
+  const body = (await request.json().catch(() => null)) as AccessBody | null;
+  const id = typeof body?.id === "string" ? body.id : "";
+  try {
+    const workspace = await ensureWorkspace(auth.db, auth.userId);
+    const { data: existing } = await auth.db
+      .from("api_inbound_integrations")
+      .select("id")
+      .eq("id", id)
+      .eq("workspace_id", workspace.id)
+      .eq("owner_user_id", auth.userId)
+      .maybeSingle();
+    if (!existing)
+      return json({ error: { code: "not_found", message: "ربط Modulator غير موجود" } }, 404);
+    if (body?.action === "toggle_inbound") {
+      if (typeof body.is_active !== "boolean")
+        return json({ error: { code: "invalid_request", message: "حالة الربط غير صالحة" } }, 400);
+      const { error } = await auth.db
+        .from("api_inbound_integrations")
+        .update({ is_active: body.is_active })
+        .eq("id", id);
+      if (error) throw error;
+      return json({ data: { id, is_active: body.is_active } });
+    }
+    if (body?.action === "rotate_inbound_secret") {
+      const key = process.env["API_WEBHOOK_ENCRYPTION_KEY"];
+      if (!key)
+        return json(
+          { error: { code: "webhook_encryption_unconfigured", message: "مفتاح التشفير غير مهيأ" } },
+          503,
+        );
+      const secret = generateWebhookSecret();
+      const { error } = await auth.db
+        .from("api_inbound_integrations")
+        .update({ secret_ciphertext: await encryptWebhookSecret(secret, key) })
+        .eq("id", id);
+      if (error) throw error;
+      return json({ data: { id, secret } });
+    }
+    return json({ error: { code: "invalid_action", message: "عملية غير مدعومة" } }, 400);
+  } catch {
+    return json({ error: { code: "inbound_update_failed", message: "تعذر تحديث الربط" } }, 503);
+  }
+}
+
+async function deleteInboundIntegration(request: Request) {
+  const auth = await authenticated(request);
+  if ("response" in auth) return auth.response;
+  const body = (await request.json().catch(() => null)) as AccessBody | null;
+  try {
+    const workspace = await ensureWorkspace(auth.db, auth.userId);
+    const { data, error } = await auth.db
+      .from("api_inbound_integrations")
+      .delete()
+      .eq("id", body?.id)
+      .eq("workspace_id", workspace.id)
+      .eq("owner_user_id", auth.userId)
+      .select("id")
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return json({ error: { code: "not_found", message: "الربط غير موجود" } }, 404);
+    return json({ data: { id: data.id, deleted: true } });
+  } catch {
+    return json({ error: { code: "inbound_delete_failed", message: "تعذر حذف الربط" } }, 503);
+  }
+}
+
 async function postAccessRequest(request: Request) {
   const body = (await request
     .clone()
     .json()
     .catch(() => null)) as AccessBody | null;
-  return body?.action === "create_webhook" ? createWebhook(request) : createKey(request);
+  if (body?.action === "create_webhook") return createWebhook(request);
+  if (body?.action === "create_inbound") return createInboundIntegration(request);
+  return createKey(request);
 }
 
 async function patchAccessRequest(request: Request) {
@@ -642,6 +791,8 @@ async function patchAccessRequest(request: Request) {
     .catch(() => null)) as AccessBody | null;
   if (typeof body?.api_enabled === "boolean") return setApiEnabled(request);
   if (body?.action === "rotate_key") return rotateKey(request);
+  if (body?.action === "toggle_inbound" || body?.action === "rotate_inbound_secret")
+    return updateInboundIntegration(request);
   return updateWebhook(request);
 }
 
@@ -652,6 +803,7 @@ async function deleteAccessRequest(request: Request) {
     .catch(() => null)) as AccessBody | null;
   if (body?.action === "delete_webhook") return deleteWebhook(request);
   if (body?.action === "retry_webhook_delivery") return retryWebhookDelivery(request);
+  if (body?.action === "delete_inbound") return deleteInboundIntegration(request);
   return revokeKey(request);
 }
 

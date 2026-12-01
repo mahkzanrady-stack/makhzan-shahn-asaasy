@@ -29,6 +29,7 @@ import { Route as AuthenticatedChatThreadIdRouteImport } from './routes/_authent
 import { Route as AuthenticatedSettingsApiRouteImport } from './routes/_authenticated/settings/api'
 import { Route as AuthenticatedSupplierSupplierIdRouteImport } from './routes/_authenticated/supplier.$supplierId'
 import { Route as ApiInternalApiAccessRouteImport } from './routes/api/internal/api-access'
+import { Route as ApiIntegrationsModulatorOrdersWorkspaceIdRouteImport } from './routes/api/integrations/modulator/orders/$workspaceId'
 import { Route as ApiPublicV1WorkspaceIdSplatRouteImport } from './routes/api/public/v1/$workspaceId/$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -135,6 +136,12 @@ const ApiInternalApiAccessRoute = ApiInternalApiAccessRouteImport.update({
   path: '/api/internal/api-access',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiIntegrationsModulatorOrdersWorkspaceIdRoute =
+  ApiIntegrationsModulatorOrdersWorkspaceIdRouteImport.update({
+    id: '/api/integrations/modulator/orders/$workspaceId',
+    path: '/api/integrations/modulator/orders/$workspaceId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicV1WorkspaceIdSplatRoute =
   ApiPublicV1WorkspaceIdSplatRouteImport.update({
     id: '/api/public/v1/$workspaceId/$',
@@ -162,6 +169,7 @@ export interface FileRoutesByFullPath {
   '/supplier/$supplierId': typeof AuthenticatedSupplierSupplierIdRoute
   '/api/internal/api-access': typeof ApiInternalApiAccessRoute
   '/chat/': typeof AuthenticatedChatIndexRoute
+  '/api/integrations/modulator/orders/$workspaceId': typeof ApiIntegrationsModulatorOrdersWorkspaceIdRoute
   '/api/public/v1/$workspaceId/$': typeof ApiPublicV1WorkspaceIdSplatRoute
 }
 export interface FileRoutesByTo {
@@ -184,6 +192,7 @@ export interface FileRoutesByTo {
   '/supplier/$supplierId': typeof AuthenticatedSupplierSupplierIdRoute
   '/api/internal/api-access': typeof ApiInternalApiAccessRoute
   '/chat': typeof AuthenticatedChatIndexRoute
+  '/api/integrations/modulator/orders/$workspaceId': typeof ApiIntegrationsModulatorOrdersWorkspaceIdRoute
   '/api/public/v1/$workspaceId/$': typeof ApiPublicV1WorkspaceIdSplatRoute
 }
 export interface FileRoutesById {
@@ -208,6 +217,7 @@ export interface FileRoutesById {
   '/_authenticated/supplier/$supplierId': typeof AuthenticatedSupplierSupplierIdRoute
   '/api/internal/api-access': typeof ApiInternalApiAccessRoute
   '/_authenticated/chat/': typeof AuthenticatedChatIndexRoute
+  '/api/integrations/modulator/orders/$workspaceId': typeof ApiIntegrationsModulatorOrdersWorkspaceIdRoute
   '/api/public/v1/$workspaceId/$': typeof ApiPublicV1WorkspaceIdSplatRoute
 }
 export interface FileRouteTypes {
@@ -232,6 +242,7 @@ export interface FileRouteTypes {
     | '/supplier/$supplierId'
     | '/api/internal/api-access'
     | '/chat/'
+    | '/api/integrations/modulator/orders/$workspaceId'
     | '/api/public/v1/$workspaceId/$'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -254,6 +265,7 @@ export interface FileRouteTypes {
     | '/supplier/$supplierId'
     | '/api/internal/api-access'
     | '/chat'
+    | '/api/integrations/modulator/orders/$workspaceId'
     | '/api/public/v1/$workspaceId/$'
   id:
     | '__root__'
@@ -277,6 +289,7 @@ export interface FileRouteTypes {
     | '/_authenticated/supplier/$supplierId'
     | '/api/internal/api-access'
     | '/_authenticated/chat/'
+    | '/api/integrations/modulator/orders/$workspaceId'
     | '/api/public/v1/$workspaceId/$'
   fileRoutesById: FileRoutesById
 }
@@ -286,6 +299,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ApiChatRoute: typeof ApiChatRoute
   ApiInternalApiAccessRoute: typeof ApiInternalApiAccessRoute
+  ApiIntegrationsModulatorOrdersWorkspaceIdRoute: typeof ApiIntegrationsModulatorOrdersWorkspaceIdRoute
   ApiPublicV1WorkspaceIdSplatRoute: typeof ApiPublicV1WorkspaceIdSplatRoute
 }
 
@@ -431,6 +445,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiInternalApiAccessRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/integrations/modulator/orders/$workspaceId': {
+      id: '/api/integrations/modulator/orders/$workspaceId'
+      path: '/api/integrations/modulator/orders/$workspaceId'
+      fullPath: '/api/integrations/modulator/orders/$workspaceId'
+      preLoaderRoute: typeof ApiIntegrationsModulatorOrdersWorkspaceIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/v1/$workspaceId/$': {
       id: '/api/public/v1/$workspaceId/$'
       path: '/api/public/v1/$workspaceId/$'
@@ -486,6 +507,8 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   ApiChatRoute: ApiChatRoute,
   ApiInternalApiAccessRoute: ApiInternalApiAccessRoute,
+  ApiIntegrationsModulatorOrdersWorkspaceIdRoute:
+    ApiIntegrationsModulatorOrdersWorkspaceIdRoute,
   ApiPublicV1WorkspaceIdSplatRoute: ApiPublicV1WorkspaceIdSplatRoute,
 }
 export const routeTree = rootRouteImport
