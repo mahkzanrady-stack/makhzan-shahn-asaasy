@@ -26,7 +26,10 @@ import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as AuthenticatedAgentAgentIdRouteImport } from './routes/_authenticated/agent.$agentId'
 import { Route as AuthenticatedChatIndexRouteImport } from './routes/_authenticated/chat.index'
 import { Route as AuthenticatedChatThreadIdRouteImport } from './routes/_authenticated/chat.$threadId'
+import { Route as AuthenticatedSettingsApiRouteImport } from './routes/_authenticated/settings/api'
 import { Route as AuthenticatedSupplierSupplierIdRouteImport } from './routes/_authenticated/supplier.$supplierId'
+import { Route as ApiInternalApiAccessRouteImport } from './routes/api/internal/api-access'
+import { Route as ApiPublicV1WorkspaceIdSplatRouteImport } from './routes/api/public/v1/$workspaceId/$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -115,11 +118,28 @@ const AuthenticatedChatThreadIdRoute =
     path: '/chat/$threadId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedSettingsApiRoute =
+  AuthenticatedSettingsApiRouteImport.update({
+    id: '/settings/api',
+    path: '/settings/api',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedSupplierSupplierIdRoute =
   AuthenticatedSupplierSupplierIdRouteImport.update({
     id: '/supplier/$supplierId',
     path: '/supplier/$supplierId',
     getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const ApiInternalApiAccessRoute = ApiInternalApiAccessRouteImport.update({
+  id: '/api/internal/api-access',
+  path: '/api/internal/api-access',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicV1WorkspaceIdSplatRoute =
+  ApiPublicV1WorkspaceIdSplatRouteImport.update({
+    id: '/api/public/v1/$workspaceId/$',
+    path: '/api/public/v1/$workspaceId/$',
+    getParentRoute: () => rootRouteImport,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -138,8 +158,11 @@ export interface FileRoutesByFullPath {
   '/api/chat': typeof ApiChatRoute
   '/agent/$agentId': typeof AuthenticatedAgentAgentIdRoute
   '/chat/$threadId': typeof AuthenticatedChatThreadIdRoute
+  '/settings/api': typeof AuthenticatedSettingsApiRoute
   '/supplier/$supplierId': typeof AuthenticatedSupplierSupplierIdRoute
+  '/api/internal/api-access': typeof ApiInternalApiAccessRoute
   '/chat/': typeof AuthenticatedChatIndexRoute
+  '/api/public/v1/$workspaceId/$': typeof ApiPublicV1WorkspaceIdSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -157,8 +180,11 @@ export interface FileRoutesByTo {
   '/api/chat': typeof ApiChatRoute
   '/agent/$agentId': typeof AuthenticatedAgentAgentIdRoute
   '/chat/$threadId': typeof AuthenticatedChatThreadIdRoute
+  '/settings/api': typeof AuthenticatedSettingsApiRoute
   '/supplier/$supplierId': typeof AuthenticatedSupplierSupplierIdRoute
+  '/api/internal/api-access': typeof ApiInternalApiAccessRoute
   '/chat': typeof AuthenticatedChatIndexRoute
+  '/api/public/v1/$workspaceId/$': typeof ApiPublicV1WorkspaceIdSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -178,8 +204,11 @@ export interface FileRoutesById {
   '/api/chat': typeof ApiChatRoute
   '/_authenticated/agent/$agentId': typeof AuthenticatedAgentAgentIdRoute
   '/_authenticated/chat/$threadId': typeof AuthenticatedChatThreadIdRoute
+  '/_authenticated/settings/api': typeof AuthenticatedSettingsApiRoute
   '/_authenticated/supplier/$supplierId': typeof AuthenticatedSupplierSupplierIdRoute
+  '/api/internal/api-access': typeof ApiInternalApiAccessRoute
   '/_authenticated/chat/': typeof AuthenticatedChatIndexRoute
+  '/api/public/v1/$workspaceId/$': typeof ApiPublicV1WorkspaceIdSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -199,8 +228,11 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/agent/$agentId'
     | '/chat/$threadId'
+    | '/settings/api'
     | '/supplier/$supplierId'
+    | '/api/internal/api-access'
     | '/chat/'
+    | '/api/public/v1/$workspaceId/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -218,8 +250,11 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/agent/$agentId'
     | '/chat/$threadId'
+    | '/settings/api'
     | '/supplier/$supplierId'
+    | '/api/internal/api-access'
     | '/chat'
+    | '/api/public/v1/$workspaceId/$'
   id:
     | '__root__'
     | '/'
@@ -238,8 +273,11 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/_authenticated/agent/$agentId'
     | '/_authenticated/chat/$threadId'
+    | '/_authenticated/settings/api'
     | '/_authenticated/supplier/$supplierId'
+    | '/api/internal/api-access'
     | '/_authenticated/chat/'
+    | '/api/public/v1/$workspaceId/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -247,6 +285,8 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ApiChatRoute: typeof ApiChatRoute
+  ApiInternalApiAccessRoute: typeof ApiInternalApiAccessRoute
+  ApiPublicV1WorkspaceIdSplatRoute: typeof ApiPublicV1WorkspaceIdSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -370,12 +410,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedChatThreadIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/settings/api': {
+      id: '/_authenticated/settings/api'
+      path: '/settings/api'
+      fullPath: '/settings/api'
+      preLoaderRoute: typeof AuthenticatedSettingsApiRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/supplier/$supplierId': {
       id: '/_authenticated/supplier/$supplierId'
       path: '/supplier/$supplierId'
       fullPath: '/supplier/$supplierId'
       preLoaderRoute: typeof AuthenticatedSupplierSupplierIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/api/internal/api-access': {
+      id: '/api/internal/api-access'
+      path: '/api/internal/api-access'
+      fullPath: '/api/internal/api-access'
+      preLoaderRoute: typeof ApiInternalApiAccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/$workspaceId/$': {
+      id: '/api/public/v1/$workspaceId/$'
+      path: '/api/public/v1/$workspaceId/$'
+      fullPath: '/api/public/v1/$workspaceId/$'
+      preLoaderRoute: typeof ApiPublicV1WorkspaceIdSplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
@@ -393,6 +454,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSuppliersRoute: typeof AuthenticatedSuppliersRoute
   AuthenticatedAgentAgentIdRoute: typeof AuthenticatedAgentAgentIdRoute
   AuthenticatedChatThreadIdRoute: typeof AuthenticatedChatThreadIdRoute
+  AuthenticatedSettingsApiRoute: typeof AuthenticatedSettingsApiRoute
   AuthenticatedSupplierSupplierIdRoute: typeof AuthenticatedSupplierSupplierIdRoute
   AuthenticatedChatIndexRoute: typeof AuthenticatedChatIndexRoute
 }
@@ -410,6 +472,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSuppliersRoute: AuthenticatedSuppliersRoute,
   AuthenticatedAgentAgentIdRoute: AuthenticatedAgentAgentIdRoute,
   AuthenticatedChatThreadIdRoute: AuthenticatedChatThreadIdRoute,
+  AuthenticatedSettingsApiRoute: AuthenticatedSettingsApiRoute,
   AuthenticatedSupplierSupplierIdRoute: AuthenticatedSupplierSupplierIdRoute,
   AuthenticatedChatIndexRoute: AuthenticatedChatIndexRoute,
 }
@@ -422,6 +485,8 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ApiChatRoute: ApiChatRoute,
+  ApiInternalApiAccessRoute: ApiInternalApiAccessRoute,
+  ApiPublicV1WorkspaceIdSplatRoute: ApiPublicV1WorkspaceIdSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
