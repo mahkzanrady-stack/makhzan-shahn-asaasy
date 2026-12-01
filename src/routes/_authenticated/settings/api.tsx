@@ -314,8 +314,8 @@ function ApiSettingsPage() {
   return (
     <div dir="rtl" className="mx-auto max-w-3xl space-y-5 pb-8" lang="ar">
       <header className="space-y-1 px-1 text-right">
-        <h1 className="text-2xl font-bold tracking-tight">الاتصال بالـ API</h1>
-        <p className="text-base text-muted-foreground">
+        <h1 className="text-xl font-bold tracking-tight">الاتصال بالـ API</h1>
+        <p className="text-sm text-muted-foreground">
           إدارة الصلاحيات وبيانات الاتصال والأنظمة المرتبطة بحسابك.
         </p>
       </header>
@@ -327,14 +327,14 @@ function ApiSettingsPage() {
         <>
           <Card className="rounded-2xl border shadow-sm">
             <CardHeader className="space-y-2 pb-3 text-right">
-              <CardTitle className="text-2xl">الصلاحيات</CardTitle>
-              <p className="text-base leading-7 text-muted-foreground">
+              <CardTitle className="text-xl">الصلاحيات</CardTitle>
+              <p className="text-sm leading-7 text-muted-foreground">
                 أي طلب لصلاحية مغلقة يُرفض تلقائيًا ويُسجّل في الأرشيف.
               </p>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center justify-between gap-4 px-1">
-                <p className="text-lg font-medium">تفعيل الربط</p>
+                <p className="text-base font-medium">تفعيل الربط</p>
                 <Switch
                   checked={!!access?.api_enabled}
                   onCheckedChange={() => void toggleApi()}
@@ -355,7 +355,7 @@ function ApiSettingsPage() {
                   return (
                     <div
                       key={scope}
-                      className={`flex items-center justify-between gap-3 px-4 py-4 text-base ${index ? "border-t" : ""}`}
+                      className={`flex items-center justify-between gap-3 px-4 py-4 text-sm ${index ? "border-t" : ""}`}
                     >
                       <Switch
                         checked={scopes.includes(scope)}
@@ -378,11 +378,11 @@ function ApiSettingsPage() {
           </Card>
           <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
             <CardHeader className="pb-3 text-right">
-              <CardTitle className="text-xl">بيانات الـ API وعوامل الأمان</CardTitle>
+              <CardTitle className="text-lg">بيانات الـ API وعوامل الأمان</CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-2">
-                <Label htmlFor="api-base-url" className="text-base">
+                <Label htmlFor="api-base-url" className="text-xs">
                   الرابط الأساسي
                 </Label>
                 <div className="flex items-center gap-2">
@@ -390,7 +390,7 @@ function ApiSettingsPage() {
                     type="button"
                     variant="outline"
                     size="icon"
-                    className="h-12 w-12 shrink-0 rounded-xl"
+                    className="h-10 w-10 shrink-0 rounded-xl"
                     aria-label="نسخ الرابط الأساسي"
                     onClick={() =>
                       void copy(`${BASE_URL}/${access?.workspace_id ?? "workspace_id"}`)
@@ -406,7 +406,7 @@ function ApiSettingsPage() {
                     {BASE_URL}/{access?.workspace_id ?? "workspace_id"}
                   </code>
                 </div>
-                <p className="text-sm leading-6 text-muted-foreground" dir="ltr">
+                <p className="text-xs leading-5 text-muted-foreground" dir="ltr">
                   GET /orders · GET /orders/:id · POST /orders/:id/status · GET /catalog · GET
                   /customers
                 </p>
@@ -432,7 +432,7 @@ function ApiSettingsPage() {
 
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <Label className="text-base">مفتاح الـ API السري</Label>
+                  <Label className="text-xs">مفتاح الـ API السري</Label>
                   <div className="flex items-center gap-2">
                     <code
                       dir="ltr"
@@ -445,7 +445,7 @@ function ApiSettingsPage() {
                     <Button
                       type="button"
                       variant="outline"
-                      className="h-12 shrink-0 rounded-xl"
+                      className="h-10 shrink-0 rounded-xl"
                       onClick={() => setCreateOpen(true)}
                       disabled={!access?.api_enabled}
                     >
@@ -454,7 +454,7 @@ function ApiSettingsPage() {
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-base">مفتاح التوقيع (HMAC)</Label>
+                  <Label className="text-xs">مفتاح التوقيع (HMAC)</Label>
                   <div className="flex items-center gap-2">
                     <code
                       dir="ltr"
@@ -465,7 +465,7 @@ function ApiSettingsPage() {
                     <Button
                       type="button"
                       variant="outline"
-                      className="h-12 shrink-0 rounded-xl"
+                      className="h-10 shrink-0 rounded-xl"
                       onClick={() => {
                         if (access?.webhooks?.[0]) void rotateWebhookSecret(access.webhooks[0].id);
                         else setWebhookCreateOpen(true);
@@ -476,7 +476,7 @@ function ApiSettingsPage() {
                       {access?.webhooks?.length ? "توليد" : "إضافة ربط"}
                     </Button>
                   </div>
-                  <p className="text-sm leading-6 text-muted-foreground">
+                  <p className="text-xs leading-5 text-muted-foreground">
                     يُستخدم توقيع HMAC للتحقق من إشعارات Webhook عبر الترويسات الأمنية، ولا تظهر قيمة
                     السر إلا مرة واحدة.
                   </p>
@@ -485,7 +485,7 @@ function ApiSettingsPage() {
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-3">
-                  <h3 className="text-lg font-semibold">مثال سريع</h3>
+                  <h3 className="text-base font-semibold">مثال سريع</h3>
                   <Button
                     type="button"
                     variant="ghost"
@@ -509,11 +509,11 @@ function ApiSettingsPage() {
 
           <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
             <CardHeader className="pb-3 text-right">
-              <CardTitle className="text-xl">أرشيف عمليات الـ API الواردة</CardTitle>
+              <CardTitle className="text-lg">أرشيف عمليات الـ API الواردة</CardTitle>
             </CardHeader>
             <CardContent>
               {!access?.logs?.length ? (
-                <div className="rounded-xl border border-dashed p-8 text-center text-lg text-muted-foreground">
+                <div className="rounded-xl border border-dashed p-8 text-center text-base text-muted-foreground">
                   لا توجد عمليات بعد
                 </div>
               ) : (
@@ -552,15 +552,15 @@ function ApiSettingsPage() {
           </Card>
           <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
             <CardHeader className="pb-3 text-right">
-              <CardTitle className="text-xl">ربط نظام خارجي</CardTitle>
-              <p className="mt-1 text-base leading-7 text-muted-foreground">
+              <CardTitle className="text-lg">ربط نظام خارجي</CardTitle>
+              <p className="mt-1 text-sm leading-7 text-muted-foreground">
                 شركة شحن، نظام حسابي أو ERP — أرسل له الأحداث المختارة تلقائيًا.
               </p>
             </CardHeader>
             <CardContent>
               <form onSubmit={createWebhook} className="space-y-5">
                 <div className="space-y-2">
-                  <Label htmlFor="inline-webhook-name" className="text-base">
+                  <Label htmlFor="inline-webhook-name" className="text-xs">
                     اسم النظام
                   </Label>
                   <Input
@@ -573,7 +573,7 @@ function ApiSettingsPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="inline-webhook-url" className="text-base">
+                  <Label htmlFor="inline-webhook-url" className="text-xs">
                     رابط الـ Webhook
                   </Label>
                   <Input
@@ -587,7 +587,7 @@ function ApiSettingsPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="inline-webhook-secret" className="text-base">
+                  <Label htmlFor="inline-webhook-secret" className="text-xs">
                     التوكن أو المفتاح السري الخاص به
                   </Label>
                   <Input
@@ -602,11 +602,11 @@ function ApiSettingsPage() {
                   </p>
                 </div>
                 <div className="space-y-3">
-                  <Label className="text-base">الأحداث المرسلة</Label>
+                  <Label className="text-xs">الأحداث المرسلة</Label>
                   {WEBHOOK_EVENTS.map((eventName) => (
                     <label
                       key={eventName}
-                      className="flex cursor-pointer items-center gap-3 text-base"
+                      className="flex cursor-pointer items-center gap-3 text-sm"
                     >
                       <input
                         type="checkbox"
@@ -620,7 +620,7 @@ function ApiSettingsPage() {
                           )
                         }
                       />
-                      <code dir="ltr" className="text-sm">
+                      <code dir="ltr" className="text-xs">
                         {eventName}
                       </code>
                       <span>
@@ -632,7 +632,7 @@ function ApiSettingsPage() {
                   ))}
                 </div>
                 <div className="flex items-center justify-between gap-3 border-t pt-4">
-                  <span className="text-base font-medium">تفعيل الإرسال</span>
+                  <span className="text-sm font-medium">تفعيل الإرسال</span>
                   <Switch
                     checked={webhookEnabled}
                     onCheckedChange={setWebhookEnabled}
@@ -668,14 +668,14 @@ function ApiSettingsPage() {
             </CardContent>
           </Card>
           <details className="rounded-2xl border bg-card shadow-sm">
-            <summary className="cursor-pointer list-none px-5 py-4 text-lg font-semibold">
+            <summary className="cursor-pointer list-none px-5 py-4 text-base font-semibold">
               الأنظمة الخارجية المرتبطة وإدارة التسليمات
             </summary>
             <div className="border-t p-5">
               <CardHeader className="flex flex-col items-start gap-2 pb-3 text-right sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <CardTitle className="text-2xl">الأنظمة الخارجية المرتبطة</CardTitle>
-                  <p className="mt-1 text-base leading-7 text-muted-foreground">
+                  <CardTitle className="text-xl">الأنظمة الخارجية المرتبطة</CardTitle>
+                  <p className="mt-1 text-sm leading-7 text-muted-foreground">
                     إدارة الأنظمة الخارجية وسجل عمليات التسليم وإعادة المحاولات.
                   </p>
                 </div>
@@ -779,7 +779,7 @@ function ApiSettingsPage() {
                                 className="flex flex-col gap-2 rounded-lg bg-muted/40 p-3 sm:flex-row sm:items-center sm:justify-between"
                               >
                                 <div>
-                                  <span className="text-sm">{delivery.event_type}</span>
+                                  <span className="text-xs">{delivery.event_type}</span>
                                   <span className="mr-2 text-xs text-muted-foreground">
                                     · {delivery.state} · المحاولة {delivery.attempt_count}
                                   </span>

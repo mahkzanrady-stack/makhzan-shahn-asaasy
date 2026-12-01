@@ -144,7 +144,7 @@ function AuthenticatedLayout() {
           <BrandLogo compact lightText className="min-w-0 flex-1" imageClassName="h-8 w-10" />
         </header>
 
-        <div className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-7 lg:p-8">
+        <div className="mx-auto w-full max-w-6xl shrink-0 p-4 md:p-7 lg:p-8">
           <Outlet />
         </div>
       </main>
