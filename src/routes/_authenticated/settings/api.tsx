@@ -6,18 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Activity,
-  Copy,
-  KeyRound,
-  LoaderCircle,
-  Pencil,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Copy, LoaderCircle, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/settings/api")({
@@ -101,6 +91,7 @@ function ApiSettingsPage() {
   const [webhookName, setWebhookName] = useState("");
   const [webhookUrl, setWebhookUrl] = useState("");
   const [webhookEvents, setWebhookEvents] = useState<string[]>(["order.created"]);
+  const [webhookEnabled, setWebhookEnabled] = useState(true);
   const [shownWebhookSecret, setShownWebhookSecret] = useState<string | null>(null);
 
   const request = useCallback(async (method: string, body?: unknown) => {
@@ -219,6 +210,11 @@ function ApiSettingsPage() {
           endpoint_url: webhookUrl.trim(),
           events: webhookEvents,
         });
+        await request("PATCH", {
+          action: "toggle_webhook",
+          id: editingWebhookId,
+          is_active: webhookEnabled,
+        });
         toast.success("تم تحديث Webhook");
       } else {
         const result = await request("POST", {
@@ -228,12 +224,20 @@ function ApiSettingsPage() {
           events: webhookEvents,
         });
         setShownWebhookSecret(result.data.secret);
+        if (!webhookEnabled) {
+          await request("PATCH", {
+            action: "toggle_webhook",
+            id: result.data.id,
+            is_active: false,
+          });
+        }
       }
       setWebhookCreateOpen(false);
       setEditingWebhookId(null);
       setWebhookName("");
       setWebhookUrl("");
       setWebhookEvents(["order.created"]);
+      setWebhookEnabled(true);
       await load();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "تعذر حفظ Webhook");
@@ -258,6 +262,7 @@ function ApiSettingsPage() {
     setWebhookName(webhook.name);
     setWebhookUrl(webhook.endpoint_url);
     setWebhookEvents(webhook.events);
+    setWebhookEnabled(webhook.is_active);
     setWebhookCreateOpen(true);
   }
   async function deleteWebhook(id: string) {
@@ -307,9 +312,9 @@ function ApiSettingsPage() {
   }
 
   return (
-    <div dir="rtl" className="mx-auto max-w-4xl space-y-6 pb-8" lang="ar">
+    <div dir="rtl" className="mx-auto max-w-3xl space-y-5 pb-8" lang="ar">
       <header className="space-y-1 px-1 text-right">
-        <h1 className="text-3xl font-bold tracking-tight">الاتصال بالـ API</h1>
+        <h1 className="text-2xl font-bold tracking-tight">الاتصال بالـ API</h1>
         <p className="text-base text-muted-foreground">
           إدارة الصلاحيات وبيانات الاتصال والأنظمة المرتبطة بحسابك.
         </p>
@@ -320,7 +325,7 @@ function ApiSettingsPage() {
         </div>
       ) : (
         <>
-          <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
+          <Card className="rounded-2xl border shadow-sm">
             <CardHeader className="space-y-2 pb-3 text-right">
               <CardTitle className="text-2xl">الصلاحيات</CardTitle>
               <p className="text-base leading-7 text-muted-foreground">
@@ -328,57 +333,52 @@ function ApiSettingsPage() {
               </p>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-lg font-medium">تفعيل الربط</p>
-                  <p className="text-sm text-muted-foreground">
-                    {access?.api_enabled
-                      ? "الواجهة مفعّلة ويمكن استخدام المفاتيح النشطة."
-                      : "الواجهة متوقفة ولن تعمل مفاتيح الوصول حتى تفعيلها."}
-                  </p>
-                </div>
-                <Button
-                  onClick={toggleApi}
+              <div className="flex items-center justify-between gap-4 px-1">
+                <p className="text-lg font-medium">تفعيل الربط</p>
+                <Switch
+                  checked={!!access?.api_enabled}
+                  onCheckedChange={() => void toggleApi()}
                   disabled={busy || !access}
-                  variant={access?.api_enabled ? "outline" : "default"}
-                  className="min-w-28 rounded-xl"
-                >
-                  {access?.api_enabled ? "إيقاف الربط" : "تفعيل الربط"}
-                </Button>
+                  aria-label="تفعيل الربط"
+                />
               </div>
               <div className="overflow-hidden rounded-xl border">
-                {SCOPES.map((scope, index) => (
-                  <div
-                    key={scope}
-                    className={`flex items-center justify-between gap-3 px-4 py-3 text-sm ${index ? "border-t" : ""}`}
-                  >
-                    <code dir="ltr" className="text-left text-xs text-muted-foreground">
-                      {scope}
-                    </code>
-                    <span className="font-medium">
-                      {scope === "orders.read"
-                        ? "قراءة الطلبات"
-                        : scope === "orders.write"
-                          ? "تحديث الطلبات"
-                          : scope === "products.read"
-                            ? "قراءة المنتجات والأسعار"
-                            : scope === "customers.read"
-                              ? "قراءة بيانات العملاء"
-                              : scope === "shipments.read"
-                                ? "قراءة الشحنات"
-                                : scope === "inventory.read"
-                                  ? "قراءة المخزون"
-                                  : "قراءة الحسابات"}
-                    </span>
-                  </div>
-                ))}
+                {SCOPES.slice(0, 4).map((scope, index) => {
+                  const label =
+                    scope === "orders.read"
+                      ? "قراءة الطلبات"
+                      : scope === "orders.write"
+                        ? "تحديث حالة الطلبات"
+                        : scope === "products.read"
+                          ? "قراءة المنتجات والأسعار"
+                          : "قراءة بيانات العملاء";
+                  return (
+                    <div
+                      key={scope}
+                      className={`flex items-center justify-between gap-3 px-4 py-4 text-base ${index ? "border-t" : ""}`}
+                    >
+                      <Switch
+                        checked={scopes.includes(scope)}
+                        onCheckedChange={(checked) =>
+                          setScopes((current) =>
+                            checked
+                              ? [...new Set([...current, scope])]
+                              : current.filter((item) => item !== scope),
+                          )
+                        }
+                        disabled={busy}
+                        aria-label={label}
+                      />
+                      <span className="font-medium">{label}</span>
+                    </div>
+                  );
+                })}
               </div>
             </CardContent>
           </Card>
-
           <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
             <CardHeader className="pb-3 text-right">
-              <CardTitle className="text-2xl">بيانات الـ API وعوامل الأمان</CardTitle>
+              <CardTitle className="text-xl">بيانات الـ API وعوامل الأمان</CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-2">
@@ -483,78 +483,6 @@ function ApiSettingsPage() {
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="text-lg font-semibold">مفاتيح الوصول</h3>
-                  <Button
-                    onClick={() => setCreateOpen(true)}
-                    disabled={!access?.api_enabled}
-                    className="rounded-xl"
-                  >
-                    <Plus className="ml-2 h-4 w-4" /> إنشاء مفتاح
-                  </Button>
-                </div>
-                {!access?.keys?.length ? (
-                  <div className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
-                    لا توجد مفاتيح وصول حتى الآن.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {access.keys.map((key) => (
-                      <div key={key.id} className="space-y-3 rounded-xl border p-4">
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold">{key.name}</span>
-                              <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
-                                {key.environment === "test" ? "اختبار" : "مباشر"}
-                              </span>
-                              {key.revoked_at && (
-                                <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs text-destructive">
-                                  مبطل
-                                </span>
-                              )}
-                            </div>
-                            <code dir="ltr" className="block text-sm text-muted-foreground">
-                              ••••••••{key.last_four}
-                            </code>
-                          </div>
-                          {!key.revoked_at && (
-                            <div className="flex shrink-0 gap-2">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                disabled={busy}
-                                onClick={() => void rotateKey(key.id)}
-                              >
-                                <RefreshCw className="ml-2 h-4 w-4" /> تدوير
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                disabled={busy}
-                                onClick={() => void revokeKey(key.id)}
-                              >
-                                <X className="ml-2 h-4 w-4" /> إبطال
-                              </Button>
-                            </div>
-                          )}
-                        </div>
-                        <p className="text-xs leading-6 text-muted-foreground">
-                          الصلاحيات: {key.scopes.join("، ")} · آخر استخدام:{" "}
-                          {key.last_used_at
-                            ? new Date(key.last_used_at).toLocaleDateString("ar")
-                            : "لم يُستخدم"}
-                          {key.expires_at
-                            ? ` · ينتهي في ${new Date(key.expires_at).toLocaleDateString("ar")}`
-                            : " · بلا انتهاء"}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-lg font-semibold">مثال سريع</h3>
@@ -581,7 +509,7 @@ function ApiSettingsPage() {
 
           <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
             <CardHeader className="pb-3 text-right">
-              <CardTitle className="text-2xl">أرشيف عمليات الـ API الواردة</CardTitle>
+              <CardTitle className="text-xl">أرشيف عمليات الـ API الواردة</CardTitle>
             </CardHeader>
             <CardContent>
               {!access?.logs?.length ? (
@@ -624,7 +552,7 @@ function ApiSettingsPage() {
           </Card>
           <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
             <CardHeader className="pb-3 text-right">
-              <CardTitle className="text-2xl">ربط نظام خارجي</CardTitle>
+              <CardTitle className="text-xl">ربط نظام خارجي</CardTitle>
               <p className="mt-1 text-base leading-7 text-muted-foreground">
                 شركة شحن، نظام حسابي أو ERP — أرسل له الأحداث المختارة تلقائيًا.
               </p>
@@ -658,6 +586,21 @@ function ApiSettingsPage() {
                     required
                   />
                 </div>
+                <div className="space-y-2">
+                  <Label htmlFor="inline-webhook-secret" className="text-base">
+                    التوكن أو المفتاح السري الخاص به
+                  </Label>
+                  <Input
+                    id="inline-webhook-secret"
+                    dir="ltr"
+                    value={shownWebhookSecret ?? ""}
+                    placeholder="يُولّد تلقائيًا بعد الحفظ ويظهر مرة واحدة"
+                    readOnly
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    يتم إنشاء سر توقيع آمن من الخادم، ولا نطلب منك تخزينه في المتصفح.
+                  </p>
+                </div>
                 <div className="space-y-3">
                   <Label className="text-base">الأحداث المرسلة</Label>
                   {WEBHOOK_EVENTS.map((eventName) => (
@@ -688,7 +631,16 @@ function ApiSettingsPage() {
                     </label>
                   ))}
                 </div>
-                <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+                <div className="flex items-center justify-between gap-3 border-t pt-4">
+                  <span className="text-base font-medium">تفعيل الإرسال</span>
+                  <Switch
+                    checked={webhookEnabled}
+                    onCheckedChange={setWebhookEnabled}
+                    disabled={busy}
+                    aria-label="تفعيل الإرسال"
+                  />
+                </div>
+                <div className="flex flex-wrap justify-end gap-2">
                   {editingWebhookId && (
                     <Button
                       type="button"
@@ -715,148 +667,153 @@ function ApiSettingsPage() {
               </form>
             </CardContent>
           </Card>
-          <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
-            <CardHeader className="flex flex-col items-start gap-2 pb-3 text-right sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <CardTitle className="text-2xl">الأنظمة الخارجية المرتبطة</CardTitle>
-                <p className="mt-1 text-base leading-7 text-muted-foreground">
-                  إدارة الأنظمة الخارجية وسجل عمليات التسليم وإعادة المحاولات.
-                </p>
-              </div>
-              <Button
-                onClick={() => {
-                  setEditingWebhookId(null);
-                  setWebhookName("");
-                  setWebhookUrl("");
-                  setWebhookEvents(["order.created"]);
-                  setWebhookCreateOpen(true);
-                }}
-                disabled={!access?.api_enabled || busy}
-                className="rounded-xl"
-              >
-                <Plus className="ml-2 h-4 w-4" /> إضافة ربط
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {!access?.webhooks?.length ? (
-                <div className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
-                  لا توجد عمليات ربط بعد.
+          <details className="rounded-2xl border bg-card shadow-sm">
+            <summary className="cursor-pointer list-none px-5 py-4 text-lg font-semibold">
+              الأنظمة الخارجية المرتبطة وإدارة التسليمات
+            </summary>
+            <div className="border-t p-5">
+              <CardHeader className="flex flex-col items-start gap-2 pb-3 text-right sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <CardTitle className="text-2xl">الأنظمة الخارجية المرتبطة</CardTitle>
+                  <p className="mt-1 text-base leading-7 text-muted-foreground">
+                    إدارة الأنظمة الخارجية وسجل عمليات التسليم وإعادة المحاولات.
+                  </p>
                 </div>
-              ) : (
-                access.webhooks.map((webhook) => (
-                  <div key={webhook.id} className="space-y-4 rounded-xl border p-4">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold">{webhook.name}</span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-xs ${webhook.is_active ? "bg-emerald-500/10 text-emerald-700" : "bg-muted text-muted-foreground"}`}
-                          >
-                            {webhook.is_active ? "نشط" : "متوقف"}
-                          </span>
-                        </div>
-                        <code
-                          dir="ltr"
-                          className="block break-all text-left text-xs text-muted-foreground"
-                        >
-                          {webhook.endpoint_url}
-                        </code>
-                        <p className="text-xs text-muted-foreground">
-                          الأحداث: {webhook.events.join("، ")}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() =>
-                            void updateWebhook(webhook.id, {
-                              action: "toggle_webhook",
-                              is_active: !webhook.is_active,
-                            })
-                          }
-                        >
-                          {webhook.is_active ? "إيقاف" : "تفعيل"}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => editWebhook(webhook)}
-                        >
-                          <Pencil className="ml-1 h-4 w-4" /> تعديل
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => void rotateWebhookSecret(webhook.id)}
-                        >
-                          <RefreshCw className="ml-1 h-4 w-4" /> تدوير السر
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          disabled={busy}
-                          onClick={() => void deleteWebhook(webhook.id)}
-                        >
-                          <Trash2 className="ml-1 h-4 w-4" /> حذف
-                        </Button>
-                      </div>
-                    </div>
-                    <div className="space-y-2 border-t pt-3">
-                      <p className="text-xs font-medium text-muted-foreground">آخر التسليمات</p>
-                      {access.deliveries
-                        .filter((delivery) => delivery.webhook_id === webhook.id)
-                        .slice(0, 5).length === 0 ? (
-                        <p className="text-xs text-muted-foreground">
-                          لا توجد محاولات تسليم مسجلة.
-                        </p>
-                      ) : (
-                        access.deliveries
-                          .filter((delivery) => delivery.webhook_id === webhook.id)
-                          .slice(0, 5)
-                          .map((delivery) => (
-                            <div
-                              key={delivery.id}
-                              className="flex flex-col gap-2 rounded-lg bg-muted/40 p-3 sm:flex-row sm:items-center sm:justify-between"
+                <Button
+                  onClick={() => {
+                    setEditingWebhookId(null);
+                    setWebhookName("");
+                    setWebhookUrl("");
+                    setWebhookEvents(["order.created"]);
+                    setWebhookCreateOpen(true);
+                  }}
+                  disabled={!access?.api_enabled || busy}
+                  className="rounded-xl"
+                >
+                  <Plus className="ml-2 h-4 w-4" /> إضافة ربط
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {!access?.webhooks?.length ? (
+                  <div className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
+                    لا توجد عمليات ربط بعد.
+                  </div>
+                ) : (
+                  access.webhooks.map((webhook) => (
+                    <div key={webhook.id} className="space-y-4 rounded-xl border p-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold">{webhook.name}</span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-xs ${webhook.is_active ? "bg-emerald-500/10 text-emerald-700" : "bg-muted text-muted-foreground"}`}
                             >
-                              <div>
-                                <span className="text-sm">{delivery.event_type}</span>
-                                <span className="mr-2 text-xs text-muted-foreground">
-                                  · {delivery.state} · المحاولة {delivery.attempt_count}
-                                </span>
-                                {delivery.last_status_code && (
+                              {webhook.is_active ? "نشط" : "متوقف"}
+                            </span>
+                          </div>
+                          <code
+                            dir="ltr"
+                            className="block break-all text-left text-xs text-muted-foreground"
+                          >
+                            {webhook.endpoint_url}
+                          </code>
+                          <p className="text-xs text-muted-foreground">
+                            الأحداث: {webhook.events.join("، ")}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() =>
+                              void updateWebhook(webhook.id, {
+                                action: "toggle_webhook",
+                                is_active: !webhook.is_active,
+                              })
+                            }
+                          >
+                            {webhook.is_active ? "إيقاف" : "تفعيل"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => editWebhook(webhook)}
+                          >
+                            <Pencil className="ml-1 h-4 w-4" /> تعديل
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => void rotateWebhookSecret(webhook.id)}
+                          >
+                            <RefreshCw className="ml-1 h-4 w-4" /> تدوير السر
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            disabled={busy}
+                            onClick={() => void deleteWebhook(webhook.id)}
+                          >
+                            <Trash2 className="ml-1 h-4 w-4" /> حذف
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="space-y-2 border-t pt-3">
+                        <p className="text-xs font-medium text-muted-foreground">آخر التسليمات</p>
+                        {access.deliveries
+                          .filter((delivery) => delivery.webhook_id === webhook.id)
+                          .slice(0, 5).length === 0 ? (
+                          <p className="text-xs text-muted-foreground">
+                            لا توجد محاولات تسليم مسجلة.
+                          </p>
+                        ) : (
+                          access.deliveries
+                            .filter((delivery) => delivery.webhook_id === webhook.id)
+                            .slice(0, 5)
+                            .map((delivery) => (
+                              <div
+                                key={delivery.id}
+                                className="flex flex-col gap-2 rounded-lg bg-muted/40 p-3 sm:flex-row sm:items-center sm:justify-between"
+                              >
+                                <div>
+                                  <span className="text-sm">{delivery.event_type}</span>
                                   <span className="mr-2 text-xs text-muted-foreground">
-                                    HTTP {delivery.last_status_code}
+                                    · {delivery.state} · المحاولة {delivery.attempt_count}
                                   </span>
-                                )}
-                                {delivery.last_error && (
-                                  <p className="mt-1 break-all text-xs text-destructive">
-                                    {delivery.last_error}
-                                  </p>
+                                  {delivery.last_status_code && (
+                                    <span className="mr-2 text-xs text-muted-foreground">
+                                      HTTP {delivery.last_status_code}
+                                    </span>
+                                  )}
+                                  {delivery.last_error && (
+                                    <p className="mt-1 break-all text-xs text-destructive">
+                                      {delivery.last_error}
+                                    </p>
+                                  )}
+                                </div>
+                                {delivery.state === "failed" && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={busy}
+                                    onClick={() => void retryDelivery(delivery.id)}
+                                  >
+                                    إعادة المحاولة
+                                  </Button>
                                 )}
                               </div>
-                              {delivery.state === "failed" && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={busy}
-                                  onClick={() => void retryDelivery(delivery.id)}
-                                >
-                                  إعادة المحاولة
-                                </Button>
-                              )}
-                            </div>
-                          ))
-                      )}
+                            ))
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
+                  ))
+                )}
+              </CardContent>
+            </div>
+          </details>
         </>
       )}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
