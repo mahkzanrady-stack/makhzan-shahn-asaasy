@@ -14,9 +14,10 @@ import {
   PackageCheck,
   Undo2,
   Cable,
+  RefreshCw,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { BrandLogo } from "@/components/brand-logo";
 
@@ -59,6 +60,36 @@ function AuthenticatedLayout() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [pullDistance, setPullDistance] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const touchStartY = useRef<number | null>(null);
+
+  function handleTouchStart(event: React.TouchEvent<HTMLElement>) {
+    if (refreshing) return;
+    touchStartY.current = event.touches[0]?.clientY ?? null;
+  }
+
+  function handleTouchMove(event: React.TouchEvent<HTMLElement>) {
+    const startY = touchStartY.current;
+    if (startY === null || refreshing || event.currentTarget.scrollTop > 0) return;
+    const distance = event.touches[0]?.clientY - startY;
+    if (distance > 0) {
+      event.preventDefault();
+      setPullDistance(Math.min(distance * 0.5, 88));
+    }
+  }
+
+  function handleTouchEnd() {
+    const shouldRefresh = pullDistance >= 64;
+    touchStartY.current = null;
+    if (shouldRefresh) {
+      setRefreshing(true);
+      setPullDistance(64);
+      window.setTimeout(() => window.location.reload(), 120);
+    } else {
+      setPullDistance(0);
+    }
+  }
 
   async function handleSignOut() {
     await queryClient.cancelQueries();
@@ -109,7 +140,22 @@ function AuthenticatedLayout() {
       </aside>
 
       {/* المحتوى */}
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+      <main
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+      >
+        {(pullDistance > 0 || refreshing) && (
+          <div
+            aria-live="polite"
+            className="pointer-events-none absolute left-1/2 top-2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-background/95 px-3 py-1.5 text-xs text-muted-foreground shadow-sm"
+          >
+            <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+            {refreshing ? "جارٍ التحديث…" : pullDistance >= 64 ? "اترك للتحديث" : "اسحب للتحديث"}
+          </div>
+        )}
         {/* شريط علوي للموبايل */}
         <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-sidebar-border bg-sidebar px-4 py-3 text-sidebar-foreground shadow-sm md:hidden">
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
