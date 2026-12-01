@@ -307,133 +307,231 @@ function ApiSettingsPage() {
   }
 
   return (
-    <div dir="rtl" className="space-y-6" lang="ar">
-      <header className="space-y-2">
-        <div className="flex items-center gap-3">
-          <span className="grid h-11 w-11 place-items-center rounded-xl bg-primary/10 text-primary">
-            <KeyRound className="h-5 w-5" />
-          </span>
-          <div>
-            <h1 className="text-2xl font-bold">الاتصال بالـ API</h1>
-            <p className="text-sm text-muted-foreground">
-              إدارة وصول التطبيقات والأنظمة إلى بيانات حسابك.
-            </p>
-          </div>
-        </div>
+    <div dir="rtl" className="mx-auto max-w-4xl space-y-6 pb-8" lang="ar">
+      <header className="space-y-1 px-1 text-right">
+        <h1 className="text-3xl font-bold tracking-tight">الاتصال بالـ API</h1>
+        <p className="text-base text-muted-foreground">
+          إدارة الصلاحيات وبيانات الاتصال والأنظمة المرتبطة بحسابك.
+        </p>
       </header>
       {loading ? (
-        <div className="flex items-center gap-2 py-12 text-muted-foreground">
-          <LoaderCircle className="h-4 w-4 animate-spin" /> جارٍ تحميل الإعدادات…
+        <div className="flex items-center justify-center gap-2 rounded-2xl border bg-card py-16 text-muted-foreground">
+          <LoaderCircle className="h-5 w-5 animate-spin" /> جارٍ تحميل الإعدادات…
         </div>
       ) : (
         <>
-          <Card>
-            <CardContent className="space-y-4 p-5">
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
+            <CardHeader className="space-y-2 pb-3 text-right">
+              <CardTitle className="text-2xl">الصلاحيات</CardTitle>
+              <p className="text-base leading-7 text-muted-foreground">
+                أي طلب لصلاحية مغلقة يُرفض تلقائيًا ويُسجّل في الأرشيف.
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h2 className="font-semibold">حالة واجهة API</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
+                  <p className="text-lg font-medium">تفعيل الربط</p>
+                  <p className="text-sm text-muted-foreground">
                     {access?.api_enabled
                       ? "الواجهة مفعّلة ويمكن استخدام المفاتيح النشطة."
-                      : "الواجهة متوقفة، ولن تعمل مفاتيح الوصول حتى تفعيلها."}
+                      : "الواجهة متوقفة ولن تعمل مفاتيح الوصول حتى تفعيلها."}
                   </p>
                 </div>
                 <Button
                   onClick={toggleApi}
                   disabled={busy || !access}
                   variant={access?.api_enabled ? "outline" : "default"}
+                  className="min-w-28 rounded-xl"
                 >
-                  {access?.api_enabled ? "إيقاف API" : "تفعيل API"}
+                  {access?.api_enabled ? "إيقاف الربط" : "تفعيل الربط"}
                 </Button>
               </div>
-              <div className="rounded-lg bg-muted/60 p-4">
-                <p className="mb-2 text-sm font-medium">الرابط الأساسي مشترك بين الحسابات</p>
-                <p className="text-sm text-muted-foreground">
-                  معرّف الحساب يخصص نقطة النهاية لبيانات مساحة العمل الخاصة بك.
-                </p>
-                <code
-                  dir="ltr"
-                  className="mt-3 block break-all rounded-md border bg-background p-3 text-left text-sm"
-                >
-                  {BASE_URL}/{access?.workspace_id ?? "workspace_id"}
-                </code>
+              <div className="overflow-hidden rounded-xl border">
+                {SCOPES.map((scope, index) => (
+                  <div
+                    key={scope}
+                    className={`flex items-center justify-between gap-3 px-4 py-3 text-sm ${index ? "border-t" : ""}`}
+                  >
+                    <code dir="ltr" className="text-left text-xs text-muted-foreground">
+                      {scope}
+                    </code>
+                    <span className="font-medium">
+                      {scope === "orders.read"
+                        ? "قراءة الطلبات"
+                        : scope === "orders.write"
+                          ? "تحديث الطلبات"
+                          : scope === "products.read"
+                            ? "قراءة المنتجات والأسعار"
+                            : scope === "customers.read"
+                              ? "قراءة بيانات العملاء"
+                              : scope === "shipments.read"
+                                ? "قراءة الشحنات"
+                                : scope === "inventory.read"
+                                  ? "قراءة المخزون"
+                                  : "قراءة الحسابات"}
+                    </span>
+                  </div>
+                ))}
               </div>
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-3">
-              <CardTitle className="text-lg">مفاتيح الوصول</CardTitle>
-              <Button onClick={() => setCreateOpen(true)} disabled={!access?.api_enabled}>
-                <Plus className="ml-2 h-4 w-4" />
-                إنشاء مفتاح
-              </Button>
+
+          <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
+            <CardHeader className="pb-3 text-right">
+              <CardTitle className="text-2xl">بيانات الـ API وعوامل الأمان</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
-              {!access?.keys?.length ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">
-                  لا توجد مفاتيح وصول حتى الآن.
-                </p>
-              ) : (
-                access.keys.map((key) => (
-                  <div
-                    key={key.id}
-                    className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between"
+            <CardContent className="space-y-6">
+              <div className="space-y-2">
+                <Label htmlFor="api-base-url" className="text-base">
+                  الرابط الأساسي
+                </Label>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-12 w-12 shrink-0 rounded-xl"
+                    aria-label="نسخ الرابط الأساسي"
+                    onClick={() =>
+                      void copy(`${BASE_URL}/${access?.workspace_id ?? "workspace_id"}`)
+                    }
                   >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold">{key.name}</span>
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
-                          {key.environment === "test" ? "اختبار" : "مباشر"}
-                        </span>
-                        {key.revoked_at && (
-                          <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs text-destructive">
-                            مبطل
-                          </span>
-                        )}
-                      </div>
-                      <code dir="ltr" className="mt-1 block text-sm text-muted-foreground">
-                        ••••••••{key.last_four}
-                      </code>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        الصلاحيات: {key.scopes.join("، ")} · آخر استخدام:{" "}
-                        {key.last_used_at
-                          ? new Date(key.last_used_at).toLocaleDateString("ar")
-                          : "لم يُستخدم"}
-                      </p>
-                    </div>
-                    {!key.revoked_at && (
-                      <div className="flex gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => void rotateKey(key.id)}
-                        >
-                          <RefreshCw className="ml-2 h-4 w-4" />
-                          تدوير
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => void revokeKey(key.id)}
-                        >
-                          <X className="ml-2 h-4 w-4" />
-                          إبطال
-                        </Button>
-                      </div>
-                    )}
+                    <Copy className="h-5 w-5" />
+                  </Button>
+                  <code
+                    id="api-base-url"
+                    dir="ltr"
+                    className="flex h-12 min-w-0 flex-1 items-center overflow-hidden rounded-xl border bg-muted/40 px-4 text-left text-sm"
+                  >
+                    {BASE_URL}/{access?.workspace_id ?? "workspace_id"}
+                  </code>
+                </div>
+                <p className="text-sm leading-6 text-muted-foreground" dir="ltr">
+                  GET /orders · GET /orders/:id · POST /orders/:id/status · GET /catalog · GET
+                  /customers
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-muted/40 p-4 text-sm leading-7">
+                <p>
+                  <span className="font-semibold">المصادقة:</span> استخدم
+                  <code dir="ltr" className="mx-1 rounded bg-background px-1.5 py-0.5">
+                    Authorization: Bearer &lt;API_KEY&gt;
+                  </code>
+                  أو ترويسة{" "}
+                  <code dir="ltr" className="rounded bg-background px-1.5 py-0.5">
+                    x-api-key
+                  </code>
+                  .
+                </p>
+                <p className="mt-2 text-muted-foreground">
+                  لا تُخزّن قيمة المفتاح في المتصفح أو في مستودع الشفرة، وتظهر القيمة الكاملة مرة
+                  واحدة فقط.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-lg font-semibold">مفاتيح الوصول</h3>
+                  <Button
+                    onClick={() => setCreateOpen(true)}
+                    disabled={!access?.api_enabled}
+                    className="rounded-xl"
+                  >
+                    <Plus className="ml-2 h-4 w-4" /> إنشاء مفتاح
+                  </Button>
+                </div>
+                {!access?.keys?.length ? (
+                  <div className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
+                    لا توجد مفاتيح وصول حتى الآن.
                   </div>
-                ))
-              )}
+                ) : (
+                  <div className="space-y-3">
+                    {access.keys.map((key) => (
+                      <div key={key.id} className="space-y-3 rounded-xl border p-4">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold">{key.name}</span>
+                              <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
+                                {key.environment === "test" ? "اختبار" : "مباشر"}
+                              </span>
+                              {key.revoked_at && (
+                                <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs text-destructive">
+                                  مبطل
+                                </span>
+                              )}
+                            </div>
+                            <code dir="ltr" className="block text-sm text-muted-foreground">
+                              ••••••••{key.last_four}
+                            </code>
+                          </div>
+                          {!key.revoked_at && (
+                            <div className="flex shrink-0 gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={busy}
+                                onClick={() => void rotateKey(key.id)}
+                              >
+                                <RefreshCw className="ml-2 h-4 w-4" /> تدوير
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={busy}
+                                onClick={() => void revokeKey(key.id)}
+                              >
+                                <X className="ml-2 h-4 w-4" /> إبطال
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                        <p className="text-xs leading-6 text-muted-foreground">
+                          الصلاحيات: {key.scopes.join("، ")} · آخر استخدام:{" "}
+                          {key.last_used_at
+                            ? new Date(key.last_used_at).toLocaleDateString("ar")
+                            : "لم يُستخدم"}
+                          {key.expires_at
+                            ? ` · ينتهي في ${new Date(key.expires_at).toLocaleDateString("ar")}`
+                            : " · بلا انتهاء"}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-lg font-semibold">مثال سريع</h3>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      void copy(
+                        `curl -H "Authorization: Bearer YOUR_API_KEY" \\\n  "${BASE_URL}/${access?.workspace_id ?? "workspace_id"}/orders"`,
+                      )
+                    }
+                  >
+                    <Copy className="ml-2 h-4 w-4" /> نسخ
+                  </Button>
+                </div>
+                <pre
+                  dir="ltr"
+                  className="overflow-x-auto rounded-xl bg-slate-950 p-4 text-left text-xs leading-6 text-slate-100"
+                >{`curl -H "Authorization: Bearer YOUR_API_KEY" \\\n  "${BASE_URL}/${access?.workspace_id ?? "workspace_id"}/orders"`}</pre>
+              </div>
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-3">
+
+          <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
+            <CardHeader className="flex flex-col items-start gap-2 pb-3 text-right sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <CardTitle className="text-lg">Webhooks</CardTitle>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  الأحداث المدعومة حاليًا: إنشاء الطلب وتحديث حالته.
+                <CardTitle className="text-2xl">ربط نظام خارجي</CardTitle>
+                <p className="mt-1 text-base leading-7 text-muted-foreground">
+                  شركة شحن، نظام حسابي أو ERP — أرسل له الأحداث المختارة تلقائيًا.
                 </p>
               </div>
               <Button
@@ -445,20 +543,21 @@ function ApiSettingsPage() {
                   setWebhookCreateOpen(true);
                 }}
                 disabled={!access?.api_enabled || busy}
+                className="rounded-xl"
               >
-                <Plus className="ml-2 h-4 w-4" /> إضافة Webhook
+                <Plus className="ml-2 h-4 w-4" /> إضافة ربط
               </Button>
             </CardHeader>
             <CardContent className="space-y-3">
               {!access?.webhooks?.length ? (
-                <p className="py-4 text-center text-sm text-muted-foreground">
-                  لا توجد Webhooks مُعدة.
-                </p>
+                <div className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
+                  لا توجد عمليات ربط بعد.
+                </div>
               ) : (
                 access.webhooks.map((webhook) => (
-                  <div key={webhook.id} className="space-y-3 rounded-lg border p-4">
+                  <div key={webhook.id} className="space-y-4 rounded-xl border p-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0">
+                      <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold">{webhook.name}</span>
                           <span
@@ -469,11 +568,11 @@ function ApiSettingsPage() {
                         </div>
                         <code
                           dir="ltr"
-                          className="mt-1 block break-all text-left text-xs text-muted-foreground"
+                          className="block break-all text-left text-xs text-muted-foreground"
                         >
                           {webhook.endpoint_url}
                         </code>
-                        <p className="mt-1 text-xs text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           الأحداث: {webhook.events.join("، ")}
                         </p>
                       </div>
@@ -532,7 +631,7 @@ function ApiSettingsPage() {
                           .map((delivery) => (
                             <div
                               key={delivery.id}
-                              className="flex flex-col gap-2 rounded-md bg-muted/40 p-2 sm:flex-row sm:items-center sm:justify-between"
+                              className="flex flex-col gap-2 rounded-lg bg-muted/40 p-3 sm:flex-row sm:items-center sm:justify-between"
                             >
                               <div>
                                 <span className="text-sm">{delivery.event_type}</span>
@@ -569,22 +668,22 @@ function ApiSettingsPage() {
               )}
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center gap-2">
-              <Activity className="h-5 w-5 text-muted-foreground" />
-              <CardTitle className="text-lg">سجل طلبات API</CardTitle>
+
+          <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
+            <CardHeader className="pb-3 text-right">
+              <CardTitle className="text-2xl">أرشيف عمليات الـ API الواردة</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-2">
+            <CardContent>
               {!access?.logs?.length ? (
-                <p className="py-4 text-center text-sm text-muted-foreground">
-                  لا توجد طلبات مسجلة حتى الآن.
-                </p>
+                <div className="rounded-xl border border-dashed p-8 text-center text-lg text-muted-foreground">
+                  لا توجد عمليات بعد
+                </div>
               ) : (
                 <div className="max-h-[28rem] space-y-2 overflow-y-auto">
                   {access.logs.map((log) => (
                     <div
                       key={log.id}
-                      className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
@@ -598,17 +697,12 @@ function ApiSettingsPage() {
                         <p className="mt-1 text-xs text-muted-foreground">
                           <time dateTime={log.created_at}>
                             {new Date(log.created_at).toLocaleString("ar-EG")}
-                          </time>
-                          <span> · {log.duration_ms} مللي ثانية</span>
-                          {log.error_code && <span> · {log.error_code}</span>}
+                          </time>{" "}
+                          · {log.duration_ms} مللي ثانية{log.error_code && ` · ${log.error_code}`}
                         </p>
                       </div>
                       <span
-                        className={`w-fit rounded-full px-2 py-1 text-xs ${
-                          log.status_code < 400
-                            ? "bg-emerald-500/10 text-emerald-700"
-                            : "bg-destructive/10 text-destructive"
-                        }`}
+                        className={`w-fit rounded-full px-2 py-1 text-xs ${log.status_code < 400 ? "bg-emerald-500/10 text-emerald-700" : "bg-destructive/10 text-destructive"}`}
                       >
                         {log.status_code}
                       </span>
@@ -616,20 +710,6 @@ function ApiSettingsPage() {
                   ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">مثال الاستخدام</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="mb-3 text-sm text-muted-foreground">
-                أرسل مفتاح API في ترويسة Bearer، ومعرّف الحساب في مسار الطلب.
-              </p>
-              <pre
-                dir="ltr"
-                className="overflow-x-auto rounded-lg bg-slate-950 p-4 text-left text-xs leading-6 text-slate-100"
-              >{`curl -H "Authorization: Bearer YOUR_API_KEY" \\\n  "${BASE_URL}/${access?.workspace_id ?? "workspace_id"}/orders"`}</pre>
             </CardContent>
           </Card>
         </>
