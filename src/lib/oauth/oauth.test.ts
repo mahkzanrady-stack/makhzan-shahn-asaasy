@@ -1,0 +1,490 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  computePkceS256Challenge,
+  decryptOAuthSecret,
+  encryptOAuthSecret,
+  generatePkcePair,
+  parseBasicAuthHeader,
+  verifyPkceS256,
+} from "./crypto";
+import {
+  findApprovedAppByServerClientId,
+  getApprovedAppConfig,
+  isRedirectUriAllowed,
+  validateRequestedScopes,
+} from "./registry.server";
+import {
+  exchangeAuthorizationCode,
+  introspectServerToken,
+  issueAuthorizationCode,
+  refreshServerToken,
+  revokeServerToken,
+  validateAuthorizationRequest,
+  verifyOAuthAccessToken,
+} from "./server.server";
+import {
+  completeOutboundOAuth,
+  disconnectAppIntegration,
+  getValidOutboundAccessToken,
+  listWorkspaceIntegrations,
+  startOutboundOAuth,
+} from "./client.server";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Row = Record<string, any>;
+
+function createInMemoryOAuthDb() {
+  const tables: Record<string, Row[]> = {
+    api_workspaces: [],
+    oauth_connections: [],
+    oauth_connection_secrets: [],
+    oauth_client_states: [],
+    oauth_authorization_codes: [],
+    oauth_server_tokens: [],
+    oauth_audit_events: [],
+  };
+
+  const makeBuilder = (tableName: string) => {
+    const rows = tables[tableName]!;
+    let op: "select" | "insert" | "update" | "upsert" | "delete" = "select";
+    let payload: Row | null = null;
+    let upsertConflict: string | null = null;
+    const filters: Array<(row: Row) => boolean> = [];
+
+    const applyFilters = (list: Row[]) => list.filter((r) => filters.every((fn) => fn(r)));
+
+    const execute = () => {
+      if (op === "insert" && payload) {
+        const next = {
+          id: payload["id"] ?? crypto.randomUUID(),
+          token_family_id: payload["token_family_id"] ?? crypto.randomUUID(),
+          created_at: new Date().toISOString(),
+          ...payload,
+        };
+        rows.push(next);
+        return { data: [next], error: null };
+      }
+      if (op === "upsert" && payload) {
+        const keys = (upsertConflict ?? "id").split(",").map((k) => k.trim());
+        const existing = rows.find((r) => keys.every((k) => r[k] === payload![k]));
+        if (existing) {
+          Object.assign(existing, payload);
+          return { data: [existing], error: null };
+        }
+        const next = {
+          id: payload["id"] ?? crypto.randomUUID(),
+          created_at: new Date().toISOString(),
+          ...payload,
+        };
+        rows.push(next);
+        return { data: [next], error: null };
+      }
+      if (op === "update" && payload) {
+        const matched = applyFilters(rows);
+        for (const r of matched) Object.assign(r, payload);
+        return { data: matched, error: null };
+      }
+      if (op === "delete") {
+        const matched = applyFilters(rows);
+        for (const m of matched) {
+          const idx = rows.indexOf(m);
+          if (idx >= 0) rows.splice(idx, 1);
+        }
+        return { data: matched, error: null };
+      }
+      return { data: applyFilters(rows), error: null };
+    };
+
+    const builder: any = {
+      select() {
+        return builder;
+      },
+      insert(data: Row) {
+        op = "insert";
+        payload = data;
+        return builder;
+      },
+      upsert(data: Row, opts?: { onConflict?: string }) {
+        op = "upsert";
+        payload = data;
+        upsertConflict = opts?.onConflict ?? null;
+        return builder;
+      },
+      update(data: Row) {
+        op = "update";
+        payload = data;
+        return builder;
+      },
+      delete() {
+        op = "delete";
+        return builder;
+      },
+      eq(col: string, val: unknown) {
+        filters.push((r) => r[col] === val);
+        return builder;
+      },
+      is(col: string, val: unknown) {
+        filters.push((r) => (r[col] ?? null) === val);
+        return builder;
+      },
+      or(expr: string) {
+        const parts = expr.split(",").map((part) => {
+          const [col, cmp, ...rest] = part.split(".");
+          return { col: col!, cmp: cmp!, val: rest.join(".") };
+        });
+        filters.push((r) => parts.some((p) => p.cmp === "eq" && r[p.col] === p.val));
+        return builder;
+      },
+      maybeSingle() {
+        const res = execute();
+        return Promise.resolve({ data: res.data[0] ?? null, error: res.error });
+      },
+      single() {
+        const res = execute();
+        return Promise.resolve({
+          data: res.data[0] ?? null,
+          error: res.data[0] ? null : { message: "not_found" },
+        });
+      },
+      then(resolve: any, reject: any) {
+        return Promise.resolve(execute()).then(resolve, reject);
+      },
+    };
+    return builder;
+  };
+
+  return {
+    tables,
+    from(name: string) {
+      return makeBuilder(name);
+    },
+  };
+}
+
+const TEST_ENC_KEY = "test-oauth-encryption-key-with-at-least-64-characters-0123456789abcdef";
+const USER_A = "11111111-1111-4111-8111-111111111111";
+const USER_B = "22222222-2222-4222-8222-222222222222";
+
+async function withTestEnv(fn: () => Promise<void> | void) {
+  const keys = [
+    "OAUTH_TOKEN_ENCRYPTION_KEY",
+    "OAUTH_MODRATOR_BASE_URL",
+    "OAUTH_KASSEBNI_BASE_URL",
+    "OAUTH_APP_MODRATOR_CLIENT_SECRET",
+    "OAUTH_APP_MODRATOR_REDIRECT_URIS",
+    "OAUTH_MODRATOR_CLIENT_SECRET",
+  ];
+  const saved: Record<string, string | undefined> = {};
+  for (const key of keys) saved[key] = process.env[key];
+  process.env["OAUTH_TOKEN_ENCRYPTION_KEY"] = TEST_ENC_KEY;
+  process.env["OAUTH_MODRATOR_BASE_URL"] = "https://modrator.example.com";
+  process.env["OAUTH_KASSEBNI_BASE_URL"] = "https://kassebni.example.com";
+  process.env["OAUTH_APP_MODRATOR_CLIENT_SECRET"] = "modrator-top-secret-value";
+  process.env["OAUTH_APP_MODRATOR_REDIRECT_URIS"] = "https://modrator.example.com/oauth/callback";
+  process.env["OAUTH_MODRATOR_CLIENT_SECRET"] = "dafter-at-modrator-secret";
+  try {
+    await fn();
+  } finally {
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  }
+}
+
+test("PKCE S256 generates and verifies valid pairs and rejects tampered verifiers", async () => {
+  const pair = await generatePkcePair();
+  assert.equal(pair.codeChallengeMethod, "S256");
+  assert.equal(await verifyPkceS256(pair.codeVerifier, pair.codeChallenge), true);
+  assert.equal(await verifyPkceS256(`${pair.codeVerifier}x`, pair.codeChallenge), false);
+  assert.equal(await verifyPkceS256("short", pair.codeChallenge), false);
+});
+
+test("AES-256-GCM encrypts and decrypts OAuth secrets and rejects tampering or wrong key", async () => {
+  const secret = "dft_oat_sensitive_token_12345";
+  const cipher = await encryptOAuthSecret(secret, TEST_ENC_KEY);
+  assert.ok(!cipher.includes(secret));
+  assert.equal(await decryptOAuthSecret(cipher, TEST_ENC_KEY), secret);
+  await assert.rejects(() =>
+    decryptOAuthSecret(cipher, "wrong-encryption-key-with-more-than-32-characters-999"),
+  );
+  await assert.rejects(() => decryptOAuthSecret(`${cipher}A`, TEST_ENC_KEY));
+});
+
+test("Basic Auth parser decodes credentials and rejects non-Basic headers", () => {
+  const encoded = btoa("modrator:secret%3Avalue");
+  assert.deepEqual(parseBasicAuthHeader(`Basic ${encoded}`), {
+    clientId: "modrator",
+    clientSecret: "secret:value",
+  });
+  assert.equal(parseBasicAuthHeader("Bearer abc"), null);
+});
+
+test("Approved apps registry allows Modrator and Kassebni and rejects unknown apps or redirect URIs", async () => {
+  await withTestEnv(() => {
+    assert.equal(findApprovedAppByServerClientId("modrator")?.appId, "modrator");
+    assert.equal(findApprovedAppByServerClientId("kassebni")?.appId, "kassebni");
+    assert.equal(findApprovedAppByServerClientId("unknown_app"), null);
+
+    const modrator = getApprovedAppConfig("modrator");
+    assert.equal(isRedirectUriAllowed(modrator, "https://modrator.example.com/oauth/callback"), true);
+    assert.equal(isRedirectUriAllowed(modrator, "https://evil.example.com/oauth/callback"), false);
+    assert.equal(isRedirectUriAllowed(modrator, "http://modrator.example.com/oauth/callback"), false);
+    assert.equal(validateRequestedScopes(modrator, "integration.connect orders.read").ok, true);
+    assert.equal(validateRequestedScopes(modrator, "admin.root").ok, false);
+  });
+});
+
+test("Dafter OAuth Server enforces PKCE, prevents code replay, rotates & revokes tokens", async () => {
+  await withTestEnv(async () => {
+    const db = createInMemoryOAuthDb();
+    const pkce = await generatePkcePair();
+    const redirectUri = "https://modrator.example.com/oauth/callback";
+
+    const invalidClient = validateAuthorizationRequest({
+      responseType: "code",
+      clientId: "rogue-app",
+      redirectUri,
+      scope: "integration.connect",
+      state: "csrf-state-12345678",
+      codeChallenge: pkce.codeChallenge,
+      codeChallengeMethod: "S256",
+    });
+    assert.equal(invalidClient.ok, false);
+    if (!invalidClient.ok) assert.equal(invalidClient.safeRedirectErrorUrl, null);
+
+    const validated = validateAuthorizationRequest({
+      responseType: "code",
+      clientId: "modrator",
+      redirectUri,
+      scope: "integration.connect orders.read",
+      state: "csrf-state-12345678",
+      codeChallenge: pkce.codeChallenge,
+      codeChallengeMethod: "S256",
+    });
+    assert.equal(validated.ok, true);
+    if (!validated.ok) return;
+
+    const issued = await issueAuthorizationCode({ userId: USER_A, validated }, db);
+    assert.ok(issued.redirectUrl.includes("state=csrf-state-12345678"));
+
+    const badSecret = await exchangeAuthorizationCode(
+      {
+        clientId: "modrator",
+        clientSecret: "wrong-secret",
+        code: issued.code,
+        redirectUri,
+        codeVerifier: pkce.codeVerifier,
+      },
+      db,
+    );
+    assert.equal(badSecret.ok, false);
+
+    const tokens = await exchangeAuthorizationCode(
+      {
+        clientId: "modrator",
+        clientSecret: "modrator-top-secret-value",
+        code: issued.code,
+        redirectUri,
+        codeVerifier: pkce.codeVerifier,
+      },
+      db,
+    );
+    assert.equal(tokens.ok, true);
+    if (!tokens.ok) return;
+    assert.equal(tokens.body.token_type, "Bearer");
+    assert.match(tokens.body.access_token, /^dft_oat_/);
+    assert.match(tokens.body.refresh_token, /^dft_ort_/);
+
+    assert.equal((await verifyOAuthAccessToken(tokens.body.access_token, db)).active, true);
+    const introspected = await introspectServerToken(
+      {
+        clientId: "modrator",
+        clientSecret: "modrator-top-secret-value",
+        token: tokens.body.access_token,
+      },
+      db,
+    );
+    assert.equal(introspected.ok && introspected.body.active, true);
+
+    const refreshed = await refreshServerToken(
+      {
+        clientId: "modrator",
+        clientSecret: "modrator-top-secret-value",
+        refreshToken: tokens.body.refresh_token,
+      },
+      db,
+    );
+    assert.equal(refreshed.ok, true);
+    if (!refreshed.ok) return;
+    assert.notEqual(refreshed.body.access_token, tokens.body.access_token);
+    assert.equal((await verifyOAuthAccessToken(tokens.body.access_token, db)).active, false);
+    assert.equal((await verifyOAuthAccessToken(refreshed.body.access_token, db)).active, true);
+
+    // Replaying authorization code fails and revokes tokens issued from it
+    const replayCode = await exchangeAuthorizationCode(
+      {
+        clientId: "modrator",
+        clientSecret: "modrator-top-secret-value",
+        code: issued.code,
+        redirectUri,
+        codeVerifier: pkce.codeVerifier,
+      },
+      db,
+    );
+    assert.equal(replayCode.ok, false);
+    assert.equal((await verifyOAuthAccessToken(refreshed.body.access_token, db)).active, false);
+  });
+});
+
+test("Dafter OAuth Server revokes entire token family on refresh replay and supports revocation", async () => {
+  await withTestEnv(async () => {
+    const db = createInMemoryOAuthDb();
+    const pkce = await generatePkcePair();
+    const redirectUri = "https://kassebni.example.com/oauth/callback";
+    const validated = validateAuthorizationRequest({
+      responseType: "code",
+      clientId: "kassebni",
+      redirectUri,
+      scope: "integration.connect",
+      state: "kassebni-state-99999",
+      codeChallenge: pkce.codeChallenge,
+      codeChallengeMethod: "S256",
+    });
+    assert.equal(validated.ok, true);
+    if (!validated.ok) return;
+
+    const issued = await issueAuthorizationCode({ userId: USER_A, validated }, db);
+    const first = await exchangeAuthorizationCode(
+      {
+        clientId: "kassebni",
+        code: issued.code,
+        redirectUri,
+        codeVerifier: pkce.codeVerifier,
+      },
+      db,
+    );
+    assert.equal(first.ok, true);
+    if (!first.ok) return;
+
+    const second = await refreshServerToken(
+      { clientId: "kassebni", refreshToken: first.body.refresh_token },
+      db,
+    );
+    assert.equal(second.ok, true);
+    if (!second.ok) return;
+
+    const reuse = await refreshServerToken(
+      { clientId: "kassebni", refreshToken: first.body.refresh_token },
+      db,
+    );
+    assert.equal(reuse.ok, false);
+    assert.equal((await verifyOAuthAccessToken(second.body.access_token, db)).active, false);
+
+    const revoked = await revokeServerToken(
+      { clientId: "kassebni", token: second.body.access_token },
+      db,
+    );
+    assert.equal(revoked.ok, true);
+  });
+});
+
+test("Dafter OAuth Client handles connect, CSRF isolation, encrypted storage, refresh & disconnect", async () => {
+  await withTestEnv(async () => {
+    const db = createInMemoryOAuthDb();
+    const started = await startOutboundOAuth(
+      { userId: USER_A, appId: "modrator", origin: "https://dafter.example.com" },
+      db,
+    );
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+
+    const authUrl = new URL(started.authorizeUrl);
+    assert.equal(authUrl.origin, "https://modrator.example.com");
+    assert.equal(authUrl.searchParams.get("code_challenge_method"), "S256");
+    const challengeSent = authUrl.searchParams.get("code_challenge")!;
+
+    const csrfAttempt = await completeOutboundOAuth(
+      { userId: USER_B, code: "ext_code_1", state: started.state },
+      { db },
+    );
+    assert.equal(csrfAttempt.ok, false);
+
+    let revokedRemote = false;
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const body = new URLSearchParams(String(init?.body ?? ""));
+      if (url.endsWith("/token")) {
+        const grant = body.get("grant_type");
+        if (grant === "authorization_code") {
+          const verifier = body.get("code_verifier") ?? "";
+          assert.equal(await computePkceS256Challenge(verifier), challengeSent);
+          return new Response(
+            JSON.stringify({
+              access_token: "partner_access_1",
+              refresh_token: "partner_refresh_1",
+              expires_in: 30,
+              scope: "integration.connect",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (grant === "refresh_token" && body.get("refresh_token") === "partner_refresh_1") {
+          return new Response(
+            JSON.stringify({
+              access_token: "partner_access_2",
+              refresh_token: "partner_refresh_2",
+              expires_in: 3600,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+      }
+      if (url.endsWith("/revoke")) {
+        revokedRemote = true;
+        return new Response(JSON.stringify({ revoked: true }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const completed = await completeOutboundOAuth(
+      { userId: USER_A, code: "ext_code_1", state: started.state },
+      { db, fetchImpl: mockFetch },
+    );
+    assert.equal(completed.ok, true);
+
+    const secretRow = db.tables["oauth_connection_secrets"]![0]!;
+    assert.ok(!String(secretRow["access_token_ciphertext"]).includes("partner_access_1"));
+    assert.ok(!String(secretRow["refresh_token_ciphertext"]).includes("partner_refresh_1"));
+
+    const replayState = await completeOutboundOAuth(
+      { userId: USER_A, code: "ext_code_1", state: started.state },
+      { db, fetchImpl: mockFetch },
+    );
+    assert.equal(replayState.ok, false);
+
+    const listA = await listWorkspaceIntegrations(USER_A, db);
+    assert.equal(listA.find((i) => i.appId === "modrator")?.status, "connected");
+    assert.equal(listA.find((i) => i.appId === "kassebni")?.status, "disconnected");
+    const listB = await listWorkspaceIntegrations(USER_B, db);
+    assert.equal(listB.find((i) => i.appId === "modrator")?.status, "disconnected");
+
+    const workspaceId = db.tables["api_workspaces"]!.find((w) => w["owner_user_id"] === USER_A)!["id"];
+    const validToken = await getValidOutboundAccessToken(
+      { workspaceId, ownerUserId: USER_A, appId: "modrator" },
+      { db, fetchImpl: mockFetch },
+    );
+    assert.deepEqual(validToken, { ok: true, accessToken: "partner_access_2" });
+
+    const disconnected = await disconnectAppIntegration(
+      { userId: USER_A, appId: "modrator" },
+      { db, fetchImpl: mockFetch },
+    );
+    assert.equal(disconnected.ok, true);
+    assert.equal(revokedRemote, true);
+    assert.equal(db.tables["oauth_connection_secrets"]!.length, 0);
+    const listAfter = await listWorkspaceIntegrations(USER_A, db);
+    assert.equal(listAfter.find((i) => i.appId === "modrator")?.status, "disconnected");
+  });
+});

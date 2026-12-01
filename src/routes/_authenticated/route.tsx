@@ -14,6 +14,7 @@ import {
   PackageCheck,
   Undo2,
   Cable,
+  Blocks,
   RefreshCw,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -53,6 +54,7 @@ const NAV = [
   { to: "/products", label: "المنتجات", icon: Boxes },
   { to: "/suppliers", label: "الموردون", icon: Users },
   { to: "/chat", label: "محادثة ذكية", icon: MessageSquare },
+  { to: "/settings/integrations", label: "التكاملات", icon: Blocks },
   { to: "/settings/api", label: "الاتصال بالـ API", icon: Cable },
 ] as const;
 
@@ -72,7 +74,9 @@ function AuthenticatedLayout() {
   function handleTouchMove(event: React.TouchEvent<HTMLElement>) {
     const startY = touchStartY.current;
     if (startY === null || refreshing || event.currentTarget.scrollTop > 0) return;
-    const distance = event.touches[0]?.clientY - startY;
+    const currentY = event.touches[0]?.clientY;
+    if (currentY === undefined) return;
+    const distance = currentY - startY;
     if (distance > 0) {
       event.preventDefault();
       setPullDistance(Math.min(distance * 0.5, 88));

@@ -56,14 +56,14 @@ function validEvent(
   if (!value || typeof value !== "object") return false;
   const event = value as Record<string, unknown>;
   return (
-    typeof event.id === "string" &&
-    event.id.length > 0 &&
-    event.id.length <= 200 &&
-    typeof event.type === "string" &&
-    EVENT_TYPES.has(event.type) &&
-    !!event.data &&
-    typeof event.data === "object" &&
-    !Array.isArray(event.data)
+    typeof event["id"] === "string" &&
+    event["id"].length > 0 &&
+    event["id"].length <= 200 &&
+    typeof event["type"] === "string" &&
+    EVENT_TYPES.has(event["type"]) &&
+    !!event["data"] &&
+    typeof event["data"] === "object" &&
+    !Array.isArray(event["data"])
   );
 }
 
@@ -93,7 +93,7 @@ export async function handleModulatorInboundWebhook(request: Request) {
   }
   let rawBody: string;
   try {
-    rawBody = new TextDecoder().decode(await readBodyBytesLimited(request, MAX_BODY_BYTES));
+    rawBody = new TextDecoder().decode(await readBodyBytesLimited(request.body, MAX_BODY_BYTES));
   } catch (error) {
     if (error instanceof RequestBodyTooLargeError)
       return errorResponse("payload_too_large", "حجم الطلب كبير جدًا", 413, requestId);
@@ -141,7 +141,7 @@ export async function handleModulatorInboundWebhook(request: Request) {
       return errorResponse("unauthorized", "تعذر التحقق من Webhook", 401, requestId);
 
     const sourceOrderId =
-      typeof event.data.source_order_id === "string" ? event.data.source_order_id : null;
+      typeof event.data["source_order_id"] === "string" ? event.data["source_order_id"] : null;
     let { data: inserted, error: insertError } = await db
       .from("api_inbound_events")
       .insert({
@@ -188,7 +188,7 @@ export async function handleModulatorInboundWebhook(request: Request) {
             p_source_order_id: sourceOrderId,
             p_payload: event,
           })
-        : event.data.status === "cancelled"
+        : event.data["status"] === "cancelled"
           ? await db.rpc("dafter_inbound_cancel_order", {
               p_owner_user_id: integration.owner_user_id,
               p_source_order_id: sourceOrderId,

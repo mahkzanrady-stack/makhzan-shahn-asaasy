@@ -23,12 +23,19 @@ import { Route as AuthenticatedReceiptsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedReturnsRouteImport } from './routes/_authenticated/returns'
 import { Route as AuthenticatedSuppliersRouteImport } from './routes/_authenticated/suppliers'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
+import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
+import { Route as OauthCallbackRouteImport } from './routes/oauth/callback'
 import { Route as AuthenticatedAgentAgentIdRouteImport } from './routes/_authenticated/agent.$agentId'
 import { Route as AuthenticatedChatIndexRouteImport } from './routes/_authenticated/chat.index'
 import { Route as AuthenticatedChatThreadIdRouteImport } from './routes/_authenticated/chat.$threadId'
 import { Route as AuthenticatedSettingsApiRouteImport } from './routes/_authenticated/settings/api'
+import { Route as AuthenticatedSettingsIntegrationsRouteImport } from './routes/_authenticated/settings/integrations'
 import { Route as AuthenticatedSupplierSupplierIdRouteImport } from './routes/_authenticated/supplier.$supplierId'
 import { Route as ApiInternalApiAccessRouteImport } from './routes/api/internal/api-access'
+import { Route as ApiPublicOauthIntrospectRouteImport } from './routes/api/public/oauth/introspect'
+import { Route as ApiPublicOauthMetadataRouteImport } from './routes/api/public/oauth/metadata'
+import { Route as ApiPublicOauthRevokeRouteImport } from './routes/api/public/oauth/revoke'
+import { Route as ApiPublicOauthTokenRouteImport } from './routes/api/public/oauth/token'
 import { Route as ApiIntegrationsModulatorOrdersWorkspaceIdRouteImport } from './routes/api/integrations/modulator/orders/$workspaceId'
 import { Route as ApiPublicV1WorkspaceIdSplatRouteImport } from './routes/api/public/v1/$workspaceId/$'
 
@@ -102,6 +109,16 @@ const ApiChatRoute = ApiChatRouteImport.update({
   path: '/api/chat',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
+  id: '/oauth/authorize',
+  path: '/oauth/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthCallbackRoute = OauthCallbackRouteImport.update({
+  id: '/oauth/callback',
+  path: '/oauth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedAgentAgentIdRoute =
   AuthenticatedAgentAgentIdRouteImport.update({
     id: '/agent/$agentId',
@@ -125,6 +142,12 @@ const AuthenticatedSettingsApiRoute =
     path: '/settings/api',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedSettingsIntegrationsRoute =
+  AuthenticatedSettingsIntegrationsRouteImport.update({
+    id: '/settings/integrations',
+    path: '/settings/integrations',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedSupplierSupplierIdRoute =
   AuthenticatedSupplierSupplierIdRouteImport.update({
     id: '/supplier/$supplierId',
@@ -134,6 +157,27 @@ const AuthenticatedSupplierSupplierIdRoute =
 const ApiInternalApiAccessRoute = ApiInternalApiAccessRouteImport.update({
   id: '/api/internal/api-access',
   path: '/api/internal/api-access',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicOauthIntrospectRoute =
+  ApiPublicOauthIntrospectRouteImport.update({
+    id: '/api/public/oauth/introspect',
+    path: '/api/public/oauth/introspect',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicOauthMetadataRoute = ApiPublicOauthMetadataRouteImport.update({
+  id: '/api/public/oauth/metadata',
+  path: '/api/public/oauth/metadata',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicOauthRevokeRoute = ApiPublicOauthRevokeRouteImport.update({
+  id: '/api/public/oauth/revoke',
+  path: '/api/public/oauth/revoke',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicOauthTokenRoute = ApiPublicOauthTokenRouteImport.update({
+  id: '/api/public/oauth/token',
+  path: '/api/public/oauth/token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiIntegrationsModulatorOrdersWorkspaceIdRoute =
@@ -163,12 +207,19 @@ export interface FileRoutesByFullPath {
   '/returns': typeof AuthenticatedReturnsRoute
   '/suppliers': typeof AuthenticatedSuppliersRoute
   '/api/chat': typeof ApiChatRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
+  '/oauth/callback': typeof OauthCallbackRoute
   '/agent/$agentId': typeof AuthenticatedAgentAgentIdRoute
   '/chat/$threadId': typeof AuthenticatedChatThreadIdRoute
   '/settings/api': typeof AuthenticatedSettingsApiRoute
+  '/settings/integrations': typeof AuthenticatedSettingsIntegrationsRoute
   '/supplier/$supplierId': typeof AuthenticatedSupplierSupplierIdRoute
   '/api/internal/api-access': typeof ApiInternalApiAccessRoute
   '/chat/': typeof AuthenticatedChatIndexRoute
+  '/api/public/oauth/introspect': typeof ApiPublicOauthIntrospectRoute
+  '/api/public/oauth/metadata': typeof ApiPublicOauthMetadataRoute
+  '/api/public/oauth/revoke': typeof ApiPublicOauthRevokeRoute
+  '/api/public/oauth/token': typeof ApiPublicOauthTokenRoute
   '/api/integrations/modulator/orders/$workspaceId': typeof ApiIntegrationsModulatorOrdersWorkspaceIdRoute
   '/api/public/v1/$workspaceId/$': typeof ApiPublicV1WorkspaceIdSplatRoute
 }
@@ -186,12 +237,19 @@ export interface FileRoutesByTo {
   '/returns': typeof AuthenticatedReturnsRoute
   '/suppliers': typeof AuthenticatedSuppliersRoute
   '/api/chat': typeof ApiChatRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
+  '/oauth/callback': typeof OauthCallbackRoute
   '/agent/$agentId': typeof AuthenticatedAgentAgentIdRoute
   '/chat/$threadId': typeof AuthenticatedChatThreadIdRoute
   '/settings/api': typeof AuthenticatedSettingsApiRoute
+  '/settings/integrations': typeof AuthenticatedSettingsIntegrationsRoute
   '/supplier/$supplierId': typeof AuthenticatedSupplierSupplierIdRoute
   '/api/internal/api-access': typeof ApiInternalApiAccessRoute
   '/chat': typeof AuthenticatedChatIndexRoute
+  '/api/public/oauth/introspect': typeof ApiPublicOauthIntrospectRoute
+  '/api/public/oauth/metadata': typeof ApiPublicOauthMetadataRoute
+  '/api/public/oauth/revoke': typeof ApiPublicOauthRevokeRoute
+  '/api/public/oauth/token': typeof ApiPublicOauthTokenRoute
   '/api/integrations/modulator/orders/$workspaceId': typeof ApiIntegrationsModulatorOrdersWorkspaceIdRoute
   '/api/public/v1/$workspaceId/$': typeof ApiPublicV1WorkspaceIdSplatRoute
 }
@@ -211,12 +269,19 @@ export interface FileRoutesById {
   '/_authenticated/returns': typeof AuthenticatedReturnsRoute
   '/_authenticated/suppliers': typeof AuthenticatedSuppliersRoute
   '/api/chat': typeof ApiChatRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
+  '/oauth/callback': typeof OauthCallbackRoute
   '/_authenticated/agent/$agentId': typeof AuthenticatedAgentAgentIdRoute
   '/_authenticated/chat/$threadId': typeof AuthenticatedChatThreadIdRoute
   '/_authenticated/settings/api': typeof AuthenticatedSettingsApiRoute
+  '/_authenticated/settings/integrations': typeof AuthenticatedSettingsIntegrationsRoute
   '/_authenticated/supplier/$supplierId': typeof AuthenticatedSupplierSupplierIdRoute
   '/api/internal/api-access': typeof ApiInternalApiAccessRoute
   '/_authenticated/chat/': typeof AuthenticatedChatIndexRoute
+  '/api/public/oauth/introspect': typeof ApiPublicOauthIntrospectRoute
+  '/api/public/oauth/metadata': typeof ApiPublicOauthMetadataRoute
+  '/api/public/oauth/revoke': typeof ApiPublicOauthRevokeRoute
+  '/api/public/oauth/token': typeof ApiPublicOauthTokenRoute
   '/api/integrations/modulator/orders/$workspaceId': typeof ApiIntegrationsModulatorOrdersWorkspaceIdRoute
   '/api/public/v1/$workspaceId/$': typeof ApiPublicV1WorkspaceIdSplatRoute
 }
@@ -236,12 +301,19 @@ export interface FileRouteTypes {
     | '/returns'
     | '/suppliers'
     | '/api/chat'
+    | '/oauth/authorize'
+    | '/oauth/callback'
     | '/agent/$agentId'
     | '/chat/$threadId'
     | '/settings/api'
+    | '/settings/integrations'
     | '/supplier/$supplierId'
     | '/api/internal/api-access'
     | '/chat/'
+    | '/api/public/oauth/introspect'
+    | '/api/public/oauth/metadata'
+    | '/api/public/oauth/revoke'
+    | '/api/public/oauth/token'
     | '/api/integrations/modulator/orders/$workspaceId'
     | '/api/public/v1/$workspaceId/$'
   fileRoutesByTo: FileRoutesByTo
@@ -259,12 +331,19 @@ export interface FileRouteTypes {
     | '/returns'
     | '/suppliers'
     | '/api/chat'
+    | '/oauth/authorize'
+    | '/oauth/callback'
     | '/agent/$agentId'
     | '/chat/$threadId'
     | '/settings/api'
+    | '/settings/integrations'
     | '/supplier/$supplierId'
     | '/api/internal/api-access'
     | '/chat'
+    | '/api/public/oauth/introspect'
+    | '/api/public/oauth/metadata'
+    | '/api/public/oauth/revoke'
+    | '/api/public/oauth/token'
     | '/api/integrations/modulator/orders/$workspaceId'
     | '/api/public/v1/$workspaceId/$'
   id:
@@ -283,12 +362,19 @@ export interface FileRouteTypes {
     | '/_authenticated/returns'
     | '/_authenticated/suppliers'
     | '/api/chat'
+    | '/oauth/authorize'
+    | '/oauth/callback'
     | '/_authenticated/agent/$agentId'
     | '/_authenticated/chat/$threadId'
     | '/_authenticated/settings/api'
+    | '/_authenticated/settings/integrations'
     | '/_authenticated/supplier/$supplierId'
     | '/api/internal/api-access'
     | '/_authenticated/chat/'
+    | '/api/public/oauth/introspect'
+    | '/api/public/oauth/metadata'
+    | '/api/public/oauth/revoke'
+    | '/api/public/oauth/token'
     | '/api/integrations/modulator/orders/$workspaceId'
     | '/api/public/v1/$workspaceId/$'
   fileRoutesById: FileRoutesById
@@ -298,7 +384,13 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ApiChatRoute: typeof ApiChatRoute
+  OauthAuthorizeRoute: typeof OauthAuthorizeRoute
+  OauthCallbackRoute: typeof OauthCallbackRoute
   ApiInternalApiAccessRoute: typeof ApiInternalApiAccessRoute
+  ApiPublicOauthIntrospectRoute: typeof ApiPublicOauthIntrospectRoute
+  ApiPublicOauthMetadataRoute: typeof ApiPublicOauthMetadataRoute
+  ApiPublicOauthRevokeRoute: typeof ApiPublicOauthRevokeRoute
+  ApiPublicOauthTokenRoute: typeof ApiPublicOauthTokenRoute
   ApiIntegrationsModulatorOrdersWorkspaceIdRoute: typeof ApiIntegrationsModulatorOrdersWorkspaceIdRoute
   ApiPublicV1WorkspaceIdSplatRoute: typeof ApiPublicV1WorkspaceIdSplatRoute
 }
@@ -403,6 +495,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiChatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/oauth/authorize': {
+      id: '/oauth/authorize'
+      path: '/oauth/authorize'
+      fullPath: '/oauth/authorize'
+      preLoaderRoute: typeof OauthAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/callback': {
+      id: '/oauth/callback'
+      path: '/oauth/callback'
+      fullPath: '/oauth/callback'
+      preLoaderRoute: typeof OauthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/agent/$agentId': {
       id: '/_authenticated/agent/$agentId'
       path: '/agent/$agentId'
@@ -431,6 +537,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsApiRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/settings/integrations': {
+      id: '/_authenticated/settings/integrations'
+      path: '/settings/integrations'
+      fullPath: '/settings/integrations'
+      preLoaderRoute: typeof AuthenticatedSettingsIntegrationsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/supplier/$supplierId': {
       id: '/_authenticated/supplier/$supplierId'
       path: '/supplier/$supplierId'
@@ -443,6 +556,34 @@ declare module '@tanstack/react-router' {
       path: '/api/internal/api-access'
       fullPath: '/api/internal/api-access'
       preLoaderRoute: typeof ApiInternalApiAccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/oauth/introspect': {
+      id: '/api/public/oauth/introspect'
+      path: '/api/public/oauth/introspect'
+      fullPath: '/api/public/oauth/introspect'
+      preLoaderRoute: typeof ApiPublicOauthIntrospectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/oauth/metadata': {
+      id: '/api/public/oauth/metadata'
+      path: '/api/public/oauth/metadata'
+      fullPath: '/api/public/oauth/metadata'
+      preLoaderRoute: typeof ApiPublicOauthMetadataRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/oauth/revoke': {
+      id: '/api/public/oauth/revoke'
+      path: '/api/public/oauth/revoke'
+      fullPath: '/api/public/oauth/revoke'
+      preLoaderRoute: typeof ApiPublicOauthRevokeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/oauth/token': {
+      id: '/api/public/oauth/token'
+      path: '/api/public/oauth/token'
+      fullPath: '/api/public/oauth/token'
+      preLoaderRoute: typeof ApiPublicOauthTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/integrations/modulator/orders/$workspaceId': {
@@ -476,6 +617,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAgentAgentIdRoute: typeof AuthenticatedAgentAgentIdRoute
   AuthenticatedChatThreadIdRoute: typeof AuthenticatedChatThreadIdRoute
   AuthenticatedSettingsApiRoute: typeof AuthenticatedSettingsApiRoute
+  AuthenticatedSettingsIntegrationsRoute: typeof AuthenticatedSettingsIntegrationsRoute
   AuthenticatedSupplierSupplierIdRoute: typeof AuthenticatedSupplierSupplierIdRoute
   AuthenticatedChatIndexRoute: typeof AuthenticatedChatIndexRoute
 }
@@ -494,6 +636,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAgentAgentIdRoute: AuthenticatedAgentAgentIdRoute,
   AuthenticatedChatThreadIdRoute: AuthenticatedChatThreadIdRoute,
   AuthenticatedSettingsApiRoute: AuthenticatedSettingsApiRoute,
+  AuthenticatedSettingsIntegrationsRoute:
+    AuthenticatedSettingsIntegrationsRoute,
   AuthenticatedSupplierSupplierIdRoute: AuthenticatedSupplierSupplierIdRoute,
   AuthenticatedChatIndexRoute: AuthenticatedChatIndexRoute,
 }
@@ -506,7 +650,13 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ApiChatRoute: ApiChatRoute,
+  OauthAuthorizeRoute: OauthAuthorizeRoute,
+  OauthCallbackRoute: OauthCallbackRoute,
   ApiInternalApiAccessRoute: ApiInternalApiAccessRoute,
+  ApiPublicOauthIntrospectRoute: ApiPublicOauthIntrospectRoute,
+  ApiPublicOauthMetadataRoute: ApiPublicOauthMetadataRoute,
+  ApiPublicOauthRevokeRoute: ApiPublicOauthRevokeRoute,
+  ApiPublicOauthTokenRoute: ApiPublicOauthTokenRoute,
   ApiIntegrationsModulatorOrdersWorkspaceIdRoute:
     ApiIntegrationsModulatorOrdersWorkspaceIdRoute,
   ApiPublicV1WorkspaceIdSplatRoute: ApiPublicV1WorkspaceIdSplatRoute,

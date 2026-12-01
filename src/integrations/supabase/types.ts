@@ -30,6 +30,7 @@ export type Database = {
           reason: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           adjustment_no?: number
           agent_id: string
@@ -113,6 +114,7 @@ export type Database = {
           ledger_entry_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           closing_id: string
           created_at?: string
@@ -167,6 +169,7 @@ export type Database = {
           order_net: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           closing_id: string
           created_at?: string
@@ -249,6 +252,7 @@ export type Database = {
           total_due: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           adjustments_total?: number
           agent_id: string
@@ -366,6 +370,7 @@ export type Database = {
           superseded_reason: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           adjustment_id?: string | null
           agent_id: string
@@ -531,6 +536,7 @@ export type Database = {
           receipt_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           agent_id: string
           amount: number
@@ -625,6 +631,7 @@ export type Database = {
           user_id: string
           value: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -726,6 +733,7 @@ export type Database = {
           user_id: string
           zone_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -812,6 +820,7 @@ export type Database = {
           total_value: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           agent_id: string
           created_at?: string
@@ -880,6 +889,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -912,6 +922,715 @@ export type Database = {
           },
         ]
       }
+      api_audit_logs: {
+        Row: {
+          action: string
+          actor_user_id: string | null
+          created_at: string
+          id: string
+          metadata: NonNullable<Json>
+          owner_user_id: string
+          resource_id: string | null
+          resource_type: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_user_id?: string | null
+          created_at?: string
+          id?: string
+          metadata?: NonNullable<Json>
+          owner_user_id: string
+          resource_id?: string | null
+          resource_type: string
+          workspace_id: string
+        }
+        Update: {
+          action?: string
+          actor_user_id?: string | null
+          created_at?: string
+          id?: string
+          metadata?: NonNullable<Json>
+          owner_user_id?: string
+          resource_id?: string | null
+          resource_type?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "api_audit_logs_actor_user_id_fkey"
+            columns: ["actor_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_audit_logs_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_audit_logs_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_audit_logs_workspace_owner_fk"
+            columns: ["workspace_id", "owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id", "owner_user_id"]
+          },
+        ]
+      }
+      api_idempotency_keys: {
+        Row: {
+          api_key_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          idempotency_key: string
+          operation_token: string
+          owner_user_id: string
+          request_hash: string
+          response: Json | null
+          response_status: number | null
+          state: string
+          updated_at: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          api_key_id: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          idempotency_key: string
+          operation_token?: string
+          owner_user_id: string
+          request_hash: string
+          response?: Json | null
+          response_status?: number | null
+          state?: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          api_key_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          idempotency_key?: string
+          operation_token?: string
+          owner_user_id?: string
+          request_hash?: string
+          response?: Json | null
+          response_status?: number | null
+          state?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "api_idempotency_keys_api_key_id_fkey"
+            columns: ["api_key_id"]
+            isOneToOne: false
+            referencedRelation: "api_keys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_idempotency_keys_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_idempotency_keys_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_idempotency_workspace_owner_fk"
+            columns: ["workspace_id", "owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id", "owner_user_id"]
+          },
+        ]
+      }
+      api_keys: {
+        Row: {
+          created_at: string
+          environment: string
+          expires_at: string | null
+          id: string
+          key_hash: string
+          key_prefix: string
+          last_four: string
+          last_used_at: string | null
+          name: string
+          owner_user_id: string
+          revoked_at: string | null
+          scopes: NonNullable<Json>
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          environment: string
+          expires_at?: string | null
+          id?: string
+          key_hash: string
+          key_prefix: string
+          last_four: string
+          last_used_at?: string | null
+          name: string
+          owner_user_id: string
+          revoked_at?: string | null
+          scopes?: NonNullable<Json>
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          environment?: string
+          expires_at?: string | null
+          id?: string
+          key_hash?: string
+          key_prefix?: string
+          last_four?: string
+          last_used_at?: string | null
+          name?: string
+          owner_user_id?: string
+          revoked_at?: string | null
+          scopes?: NonNullable<Json>
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "api_keys_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_keys_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_keys_workspace_owner_fk"
+            columns: ["workspace_id", "owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id", "owner_user_id"]
+          },
+        ]
+      }
+      api_outbox_events: {
+        Row: {
+          attempts: number
+          available_at: string
+          created_at: string
+          event_type: string
+          id: string
+          locked_at: string | null
+          owner_user_id: string
+          payload: NonNullable<Json>
+          processed_at: string | null
+          resource_id: string
+          resource_type: string
+          state: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          available_at?: string
+          created_at?: string
+          event_type: string
+          id?: string
+          locked_at?: string | null
+          owner_user_id: string
+          payload?: NonNullable<Json>
+          processed_at?: string | null
+          resource_id: string
+          resource_type: string
+          state?: string
+          workspace_id: string
+        }
+        Update: {
+          attempts?: number
+          available_at?: string
+          created_at?: string
+          event_type?: string
+          id?: string
+          locked_at?: string | null
+          owner_user_id?: string
+          payload?: NonNullable<Json>
+          processed_at?: string | null
+          resource_id?: string
+          resource_type?: string
+          state?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "api_outbox_events_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_outbox_events_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_outbox_workspace_owner_fk"
+            columns: ["workspace_id", "owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id", "owner_user_id"]
+          },
+        ]
+      }
+      api_rate_limit_buckets: {
+        Row: {
+          api_key_id: string
+          owner_user_id: string
+          request_count: number
+          window_start: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          api_key_id: string
+          owner_user_id: string
+          request_count?: number
+          window_start: string
+          workspace_id: string
+        }
+        Update: {
+          api_key_id?: string
+          owner_user_id?: string
+          request_count?: number
+          window_start?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "api_rate_limit_buckets_api_key_id_fkey"
+            columns: ["api_key_id"]
+            isOneToOne: false
+            referencedRelation: "api_keys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_rate_limit_buckets_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_rate_limit_buckets_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_rate_limit_workspace_owner_fk"
+            columns: ["workspace_id", "owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id", "owner_user_id"]
+          },
+        ]
+      }
+      api_request_logs: {
+        Row: {
+          api_key_id: string | null
+          created_at: string
+          direction: string
+          duration_ms: number
+          error_code: string | null
+          id: string
+          method: string
+          owner_user_id: string
+          path: string
+          request_id: string
+          request_summary: NonNullable<Json>
+          response_summary: NonNullable<Json>
+          status_code: number
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          api_key_id?: string | null
+          created_at?: string
+          direction?: string
+          duration_ms?: number
+          error_code?: string | null
+          id?: string
+          method: string
+          owner_user_id: string
+          path: string
+          request_id: string
+          request_summary?: NonNullable<Json>
+          response_summary?: NonNullable<Json>
+          status_code: number
+          workspace_id: string
+        }
+        Update: {
+          api_key_id?: string | null
+          created_at?: string
+          direction?: string
+          duration_ms?: number
+          error_code?: string | null
+          id?: string
+          method?: string
+          owner_user_id?: string
+          path?: string
+          request_id?: string
+          request_summary?: NonNullable<Json>
+          response_summary?: NonNullable<Json>
+          status_code?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "api_request_logs_api_key_id_fkey"
+            columns: ["api_key_id"]
+            isOneToOne: false
+            referencedRelation: "api_keys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_request_logs_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_request_logs_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_request_logs_workspace_owner_fk"
+            columns: ["workspace_id", "owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id", "owner_user_id"]
+          },
+        ]
+      }
+      api_webhook_attempts: {
+        Row: {
+          attempt_number: number
+          created_at: string
+          delivery_id: string
+          duration_ms: number | null
+          error_summary: string | null
+          id: string
+          owner_user_id: string
+          response_summary: NonNullable<Json>
+          retry_generation: number
+          status_code: number | null
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_number: number
+          created_at?: string
+          delivery_id: string
+          duration_ms?: number | null
+          error_summary?: string | null
+          id?: string
+          owner_user_id: string
+          response_summary?: NonNullable<Json>
+          retry_generation?: number
+          status_code?: number | null
+          workspace_id: string
+        }
+        Update: {
+          attempt_number?: number
+          created_at?: string
+          delivery_id?: string
+          duration_ms?: number | null
+          error_summary?: string | null
+          id?: string
+          owner_user_id?: string
+          response_summary?: NonNullable<Json>
+          retry_generation?: number
+          status_code?: number | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "api_webhook_attempts_delivery_id_fkey"
+            columns: ["delivery_id"]
+            isOneToOne: false
+            referencedRelation: "api_webhook_deliveries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_webhook_attempts_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_webhook_attempts_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_webhook_attempts_workspace_owner_fk"
+            columns: ["workspace_id", "owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id", "owner_user_id"]
+          },
+        ]
+      }
+      api_webhook_deliveries: {
+        Row: {
+          attempt_count: number
+          claimed_at: string | null
+          completed_at: string | null
+          created_at: string
+          event_type: string
+          id: string
+          last_error: string | null
+          last_status_code: number | null
+          next_attempt_at: string
+          outbox_event_id: string | null
+          owner_user_id: string
+          retry_generation: number
+          state: string
+          webhook_id: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_count?: number
+          claimed_at?: string | null
+          completed_at?: string | null
+          created_at?: string
+          event_type: string
+          id?: string
+          last_error?: string | null
+          last_status_code?: number | null
+          next_attempt_at?: string
+          outbox_event_id?: string | null
+          owner_user_id: string
+          retry_generation?: number
+          state?: string
+          webhook_id: string
+          workspace_id: string
+        }
+        Update: {
+          attempt_count?: number
+          claimed_at?: string | null
+          completed_at?: string | null
+          created_at?: string
+          event_type?: string
+          id?: string
+          last_error?: string | null
+          last_status_code?: number | null
+          next_attempt_at?: string
+          outbox_event_id?: string | null
+          owner_user_id?: string
+          retry_generation?: number
+          state?: string
+          webhook_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "api_webhook_deliveries_outbox_event_id_fkey"
+            columns: ["outbox_event_id"]
+            isOneToOne: false
+            referencedRelation: "api_outbox_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_webhook_deliveries_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_webhook_deliveries_webhook_id_fkey"
+            columns: ["webhook_id"]
+            isOneToOne: false
+            referencedRelation: "api_webhooks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_webhook_deliveries_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_webhook_deliveries_workspace_owner_fk"
+            columns: ["workspace_id", "owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id", "owner_user_id"]
+          },
+        ]
+      }
+      api_webhook_secrets: {
+        Row: {
+          created_at: string
+          key_version: string
+          rotated_at: string | null
+          secret_ciphertext: string
+          webhook_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          key_version?: string
+          rotated_at?: string | null
+          secret_ciphertext: string
+          webhook_id: string
+        }
+        Update: {
+          created_at?: string
+          key_version?: string
+          rotated_at?: string | null
+          secret_ciphertext?: string
+          webhook_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "api_webhook_secrets_webhook_id_fkey"
+            columns: ["webhook_id"]
+            isOneToOne: true
+            referencedRelation: "api_webhooks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      api_webhooks: {
+        Row: {
+          created_at: string
+          endpoint_url: string
+          events: string[]
+          id: string
+          is_active: boolean
+          name: string
+          owner_user_id: string
+          updated_at: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          endpoint_url: string
+          events?: string[]
+          id?: string
+          is_active?: boolean
+          name: string
+          owner_user_id: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          endpoint_url?: string
+          events?: string[]
+          id?: string
+          is_active?: boolean
+          name?: string
+          owner_user_id?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "api_webhooks_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_webhooks_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "api_webhooks_workspace_owner_fk"
+            columns: ["workspace_id", "owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id", "owner_user_id"]
+          },
+        ]
+      }
+      api_workspaces: {
+        Row: {
+          api_enabled: boolean
+          created_at: string
+          id: string
+          owner_user_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          api_enabled?: boolean
+          created_at?: string
+          id?: string
+          owner_user_id: string
+          updated_at?: string
+        }
+        Update: {
+          api_enabled?: boolean
+          created_at?: string
+          id?: string
+          owner_user_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "api_workspaces_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       artifacts: {
         Row: {
           created_at: string
@@ -922,6 +1641,7 @@ export type Database = {
           project_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -962,6 +1682,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1007,6 +1728,7 @@ export type Database = {
           source_type: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           agent_id?: string | null
           amount_delta: number
@@ -1066,15 +1788,16 @@ export type Database = {
         Row: {
           created_at: string
           id: string
-          parts: Json
+          parts: NonNullable<Json>
           role: string
           thread_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
-          parts?: Json
+          parts?: NonNullable<Json>
           role: string
           thread_id: string
           user_id: string
@@ -1082,7 +1805,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
-          parts?: Json
+          parts?: NonNullable<Json>
           role?: string
           thread_id?: string
           user_id?: string
@@ -1105,6 +1828,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1143,6 +1867,7 @@ export type Database = {
           task_id: string
           tests: string | null
         }
+        ComputedFields: never
         Insert: {
           actor?: string | null
           changed_apis?: string[]
@@ -1230,6 +1955,7 @@ export type Database = {
           related_task_id: string | null
           rule_id: string
         }
+        ComputedFields: never
         Insert: {
           approved_by?: string | null
           change_reason: string
@@ -1297,6 +2023,7 @@ export type Database = {
           updated_at: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           category?: Database["public"]["Enums"]["rule_category"]
           code?: string | null
@@ -1365,6 +2092,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           constitution_id?: string | null
           created_at?: string
@@ -1415,6 +2143,7 @@ export type Database = {
           updated_at: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1455,6 +2184,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1508,6 +2238,7 @@ export type Database = {
           task_id: string | null
           task_number: number | null
         }
+        ComputedFields: never
         Insert: {
           actual_change: string
           ai_changes?: string | null
@@ -1587,6 +2318,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           content?: string
           id?: number
@@ -1607,6 +2339,7 @@ export type Database = {
           granted_by: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           granted_by?: string | null
@@ -1631,15 +2364,16 @@ export type Database = {
         Row: {
           actor: string | null
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           event: string
           id: string
           task_id: string
         }
+        ComputedFields: never
         Insert: {
           actor?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           event: string
           id?: string
           task_id: string
@@ -1647,7 +2381,7 @@ export type Database = {
         Update: {
           actor?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           event?: string
           id?: string
           task_id?: string
@@ -1673,6 +2407,7 @@ export type Database = {
           task_id: string
           test_result: string
         }
+        ComputedFields: never
         Insert: {
           completion_summary: string
           content: string
@@ -1723,6 +2458,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           completion_summary?: string | null
@@ -1769,7 +2505,7 @@ export type Database = {
           created_at: string
           cycle_id: string | null
           description: string
-          details: Json
+          details: NonNullable<Json>
           event_type: string
           execution_id: string | null
           id: string
@@ -1777,12 +2513,13 @@ export type Database = {
           project_id: string
           task_id: string | null
         }
+        ComputedFields: never
         Insert: {
           actor?: string | null
           created_at?: string
           cycle_id?: string | null
           description: string
-          details?: Json
+          details?: NonNullable<Json>
           event_type: string
           execution_id?: string | null
           id?: string
@@ -1795,7 +2532,7 @@ export type Database = {
           created_at?: string
           cycle_id?: string | null
           description?: string
-          details?: Json
+          details?: NonNullable<Json>
           event_type?: string
           execution_id?: string | null
           id?: string
@@ -1859,6 +2596,7 @@ export type Database = {
           task_status: Database["public"]["Enums"]["task_status"] | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           affected_later_tasks?: string[]
           blocked_by?: string | null
@@ -1985,6 +2723,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           beneficiary_id?: string | null
@@ -2071,7 +2810,7 @@ export type Database = {
           batch_no: number
           created_at: string
           failed_count: number
-          failures: Json
+          failures: NonNullable<Json>
           id: string
           orders_count: number
           source_name: string | null
@@ -2079,11 +2818,12 @@ export type Database = {
           total_count: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           batch_no?: number
           created_at?: string
           failed_count?: number
-          failures?: Json
+          failures?: NonNullable<Json>
           id?: string
           orders_count?: number
           source_name?: string | null
@@ -2095,7 +2835,7 @@ export type Database = {
           batch_no?: number
           created_at?: string
           failed_count?: number
-          failures?: Json
+          failures?: NonNullable<Json>
           id?: string
           orders_count?: number
           source_name?: string | null
@@ -2124,6 +2864,7 @@ export type Database = {
           unit_cost: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           agent_id?: string | null
           created_at?: string
@@ -2249,6 +2990,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           beneficiary_id?: string | null
@@ -2333,6 +3075,7 @@ export type Database = {
           name: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           domain: Database["public"]["Enums"]["movement_domain"]
@@ -2359,6 +3102,436 @@ export type Database = {
           },
         ]
       }
+      oauth_audit_events: {
+        Row: {
+          actor_user_id: string | null
+          app_id: string
+          created_at: string
+          direction: string
+          event_type: string
+          id: string
+          metadata: NonNullable<Json>
+          owner_user_id: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_user_id?: string | null
+          app_id: string
+          created_at?: string
+          direction: string
+          event_type: string
+          id?: string
+          metadata?: NonNullable<Json>
+          owner_user_id: string
+          workspace_id: string
+        }
+        Update: {
+          actor_user_id?: string | null
+          app_id?: string
+          created_at?: string
+          direction?: string
+          event_type?: string
+          id?: string
+          metadata?: NonNullable<Json>
+          owner_user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "oauth_audit_events_actor_user_id_fkey"
+            columns: ["actor_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_audit_events_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_audit_events_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_audit_events_workspace_owner_fk"
+            columns: ["workspace_id", "owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id", "owner_user_id"]
+          },
+        ]
+      }
+      oauth_authorization_codes: {
+        Row: {
+          app_id: string
+          client_id: string
+          code_challenge: string
+          code_challenge_method: string
+          code_hash: string
+          consumed_at: string | null
+          created_at: string
+          expires_at: string
+          id: string
+          owner_user_id: string
+          redirect_uri: string
+          scopes: NonNullable<Json>
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          app_id: string
+          client_id: string
+          code_challenge: string
+          code_challenge_method?: string
+          code_hash: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at: string
+          id?: string
+          owner_user_id: string
+          redirect_uri: string
+          scopes?: NonNullable<Json>
+          workspace_id: string
+        }
+        Update: {
+          app_id?: string
+          client_id?: string
+          code_challenge?: string
+          code_challenge_method?: string
+          code_hash?: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          owner_user_id?: string
+          redirect_uri?: string
+          scopes?: NonNullable<Json>
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "oauth_authorization_codes_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_authorization_codes_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_authorization_codes_workspace_owner_fk"
+            columns: ["workspace_id", "owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id", "owner_user_id"]
+          },
+        ]
+      }
+      oauth_client_states: {
+        Row: {
+          app_id: string
+          code_verifier_ciphertext: string
+          consumed_at: string | null
+          created_at: string
+          expires_at: string
+          id: string
+          owner_user_id: string
+          redirect_uri: string
+          scopes: NonNullable<Json>
+          state_hash: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          app_id: string
+          code_verifier_ciphertext: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at: string
+          id?: string
+          owner_user_id: string
+          redirect_uri: string
+          scopes?: NonNullable<Json>
+          state_hash: string
+          workspace_id: string
+        }
+        Update: {
+          app_id?: string
+          code_verifier_ciphertext?: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          owner_user_id?: string
+          redirect_uri?: string
+          scopes?: NonNullable<Json>
+          state_hash?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "oauth_client_states_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_client_states_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_client_states_workspace_owner_fk"
+            columns: ["workspace_id", "owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id", "owner_user_id"]
+          },
+        ]
+      }
+      oauth_connection_secrets: {
+        Row: {
+          access_token_ciphertext: string
+          connection_id: string
+          owner_user_id: string
+          refresh_token_ciphertext: string | null
+          updated_at: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_token_ciphertext: string
+          connection_id: string
+          owner_user_id: string
+          refresh_token_ciphertext?: string | null
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          access_token_ciphertext?: string
+          connection_id?: string
+          owner_user_id?: string
+          refresh_token_ciphertext?: string | null
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "oauth_connection_secrets_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: true
+            referencedRelation: "oauth_connections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_connection_secrets_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_connection_secrets_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_connection_secrets_workspace_owner_fk"
+            columns: ["workspace_id", "owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id", "owner_user_id"]
+          },
+        ]
+      }
+      oauth_connections: {
+        Row: {
+          app_id: string
+          connected_at: string | null
+          created_at: string
+          direction: string
+          external_account_ref: string | null
+          id: string
+          last_refreshed_at: string | null
+          owner_user_id: string
+          revoked_at: string | null
+          scopes: NonNullable<Json>
+          status: string
+          token_expires_at: string | null
+          updated_at: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          app_id: string
+          connected_at?: string | null
+          created_at?: string
+          direction: string
+          external_account_ref?: string | null
+          id?: string
+          last_refreshed_at?: string | null
+          owner_user_id: string
+          revoked_at?: string | null
+          scopes?: NonNullable<Json>
+          status?: string
+          token_expires_at?: string | null
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          app_id?: string
+          connected_at?: string | null
+          created_at?: string
+          direction?: string
+          external_account_ref?: string | null
+          id?: string
+          last_refreshed_at?: string | null
+          owner_user_id?: string
+          revoked_at?: string | null
+          scopes?: NonNullable<Json>
+          status?: string
+          token_expires_at?: string | null
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "oauth_connections_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_connections_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_connections_workspace_owner_fk"
+            columns: ["workspace_id", "owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id", "owner_user_id"]
+          },
+        ]
+      }
+      oauth_server_tokens: {
+        Row: {
+          access_expires_at: string
+          access_token_hash: string
+          app_id: string
+          client_id: string
+          connection_id: string
+          created_at: string
+          id: string
+          last_used_at: string | null
+          owner_user_id: string
+          refresh_expires_at: string
+          refresh_token_hash: string
+          revoked_at: string | null
+          rotated_at: string | null
+          scopes: NonNullable<Json>
+          source_code_id: string | null
+          token_family_id: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_expires_at: string
+          access_token_hash: string
+          app_id: string
+          client_id: string
+          connection_id: string
+          created_at?: string
+          id?: string
+          last_used_at?: string | null
+          owner_user_id: string
+          refresh_expires_at: string
+          refresh_token_hash: string
+          revoked_at?: string | null
+          rotated_at?: string | null
+          scopes?: NonNullable<Json>
+          source_code_id?: string | null
+          token_family_id?: string
+          workspace_id: string
+        }
+        Update: {
+          access_expires_at?: string
+          access_token_hash?: string
+          app_id?: string
+          client_id?: string
+          connection_id?: string
+          created_at?: string
+          id?: string
+          last_used_at?: string | null
+          owner_user_id?: string
+          refresh_expires_at?: string
+          refresh_token_hash?: string
+          revoked_at?: string | null
+          rotated_at?: string | null
+          scopes?: NonNullable<Json>
+          source_code_id?: string | null
+          token_family_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "oauth_server_tokens_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: false
+            referencedRelation: "oauth_connections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_server_tokens_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_server_tokens_source_code_id_fkey"
+            columns: ["source_code_id"]
+            isOneToOne: false
+            referencedRelation: "oauth_authorization_codes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_server_tokens_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oauth_server_tokens_workspace_owner_fk"
+            columns: ["workspace_id", "owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "api_workspaces"
+            referencedColumns: ["id", "owner_user_id"]
+          },
+        ]
+      }
       opening_balance_history: {
         Row: {
           changed_at: string
@@ -2367,6 +3540,7 @@ export type Database = {
           old_value: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           changed_at?: string
           id?: string
@@ -2401,6 +3575,7 @@ export type Database = {
           operation_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           action: Database["public"]["Enums"]["operation_audit_action"]
           after_data?: Json | null
@@ -2450,6 +3625,7 @@ export type Database = {
           unit_price: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2538,6 +3714,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           beneficiary_id?: string | null
           cancelled_at?: string | null
@@ -2552,7 +3729,7 @@ export type Database = {
           paid_amount?: number
           parent_operation_id?: string | null
           reference?: string | null
-          remaining_amount?: number | null
+          remaining_amount?: never
           reversal_of_operation_id?: string | null
           source?: string | null
           status?: Database["public"]["Enums"]["operation_status"]
@@ -2575,7 +3752,7 @@ export type Database = {
           paid_amount?: number
           parent_operation_id?: string | null
           reference?: string | null
-          remaining_amount?: number | null
+          remaining_amount?: never
           reversal_of_operation_id?: string | null
           source?: string | null
           status?: Database["public"]["Enums"]["operation_status"]
@@ -2629,6 +3806,7 @@ export type Database = {
           user_id: string
           value: number
         }
+        ComputedFields: never
         Insert: {
           agent_id: string
           created_at?: string
@@ -2710,6 +3888,7 @@ export type Database = {
           user_id: string
           value: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           delivery_id: string
@@ -2773,6 +3952,7 @@ export type Database = {
           user_id: string
           variant_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2863,6 +4043,7 @@ export type Database = {
           user_id: string
           value: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2962,6 +4143,7 @@ export type Database = {
           voided_at: string | null
           voided_by: string | null
         }
+        ComputedFields: never
         Insert: {
           agent_id: string
           agent_shipping_share?: number
@@ -3082,6 +4264,7 @@ export type Database = {
           source: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           changed_by?: string | null
           created_at?: string
@@ -3160,6 +4343,7 @@ export type Database = {
           user_id: string
           zone_id: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           agent_id?: string | null
@@ -3260,6 +4444,7 @@ export type Database = {
           operation_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount_delta: number
           beneficiary_id: string
@@ -3316,6 +4501,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -3357,6 +4543,7 @@ export type Database = {
           product_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           changed_at?: string
           id?: string
@@ -3414,6 +4601,7 @@ export type Database = {
           sale_price: number | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -3477,6 +4665,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -3523,6 +4712,7 @@ export type Database = {
           manager_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -3568,6 +4758,7 @@ export type Database = {
           title: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           alternatives?: string | null
           created_at?: string
@@ -3630,7 +4821,7 @@ export type Database = {
           core_principles: string[]
           created_at: string
           description: string | null
-          fixed_facts: Json
+          fixed_facts: NonNullable<Json>
           goal: string | null
           id: string
           integrations: string[]
@@ -3646,12 +4837,13 @@ export type Database = {
           version: number
           vision: string | null
         }
+        ComputedFields: never
         Insert: {
           architecture?: string | null
           core_principles?: string[]
           created_at?: string
           description?: string | null
-          fixed_facts?: Json
+          fixed_facts?: NonNullable<Json>
           goal?: string | null
           id?: string
           integrations?: string[]
@@ -3672,7 +4864,7 @@ export type Database = {
           core_principles?: string[]
           created_at?: string
           description?: string | null
-          fixed_facts?: Json
+          fixed_facts?: NonNullable<Json>
           goal?: string | null
           id?: string
           integrations?: string[]
@@ -3697,16 +4889,17 @@ export type Database = {
           created_at: string
           id: string
           project_id: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
           version: number
         }
+        ComputedFields: never
         Insert: {
           change_reason?: string | null
           changed_by?: string | null
           created_at?: string
           id?: string
           project_id: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
           version: number
         }
         Update: {
@@ -3715,7 +4908,7 @@ export type Database = {
           created_at?: string
           id?: string
           project_id?: string
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
           version?: number
         }
         Relationships: []
@@ -3735,6 +4928,7 @@ export type Database = {
           updated_at: string
           what_is_project: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           current_focus?: string | null
@@ -3778,6 +4972,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active_constitution_id?: string | null
           created_at?: string
@@ -3827,6 +5022,7 @@ export type Database = {
           task_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           completed?: string | null
           created_at?: string
@@ -3884,6 +5080,7 @@ export type Database = {
           valid_to: string | null
           zone_id: string
         }
+        ComputedFields: never
         Insert: {
           agent_id: string
           amount: number
@@ -3953,6 +5150,7 @@ export type Database = {
           task_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           affected_artifact?: string | null
           created_at?: string
@@ -4000,6 +5198,7 @@ export type Database = {
           purpose: string | null
           task_id: string
         }
+        ComputedFields: never
         Insert: {
           action?: Database["public"]["Enums"]["artifact_action"]
           artifact_id: string
@@ -4034,6 +5233,7 @@ export type Database = {
           project_id: string
           task_id: string
         }
+        ComputedFields: never
         Insert: {
           change_reason?: string | null
           changed_by?: string | null
@@ -4067,6 +5267,7 @@ export type Database = {
           rule_id: string
           task_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -4096,6 +5297,7 @@ export type Database = {
           reason: string | null
           task_id: string
         }
+        ComputedFields: never
         Insert: {
           closed_at?: string | null
           cycle_number?: number
@@ -4127,6 +5329,7 @@ export type Database = {
           project_id: string
           task_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           dependency_type?: string
@@ -4159,6 +5362,7 @@ export type Database = {
           stop_reason: string | null
           task_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           cycle_id?: string | null
@@ -4197,6 +5401,7 @@ export type Database = {
           relation_type: string
           task_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -4226,7 +5431,7 @@ export type Database = {
           deleted_at: string | null
           description: string | null
           execution_approach: string | null
-          execution_steps: Json
+          execution_steps: NonNullable<Json>
           goal: string | null
           id: string
           keywords: string[]
@@ -4250,6 +5455,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cancelled_at?: string | null
           code?: string | null
@@ -4258,7 +5464,7 @@ export type Database = {
           deleted_at?: string | null
           description?: string | null
           execution_approach?: string | null
-          execution_steps?: Json
+          execution_steps?: NonNullable<Json>
           goal?: string | null
           id?: string
           keywords?: string[]
@@ -4290,7 +5496,7 @@ export type Database = {
           deleted_at?: string | null
           description?: string | null
           execution_approach?: string | null
-          execution_steps?: Json
+          execution_steps?: NonNullable<Json>
           goal?: string | null
           id?: string
           keywords?: string[]
@@ -4323,6 +5529,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -4344,6 +5551,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           opening_balance?: number
@@ -4374,6 +5582,7 @@ export type Database = {
           balance: number | null
           user_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "agents_user_id_fkey"
@@ -4393,6 +5602,7 @@ export type Database = {
           user_id: string | null
           value: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "inventory_effects_agent_id_fkey"
@@ -4460,6 +5670,7 @@ export type Database = {
           qty: number | null
           unit: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "inventory_effects_agent_id_fkey"
@@ -4509,6 +5720,7 @@ export type Database = {
           quantity_delta: number | null
           user_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "inventory_effects_agent_id_fkey"
@@ -4573,6 +5785,7 @@ export type Database = {
           user_id: string | null
           warehouse_qty: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "products_user_id_fkey"
@@ -4597,6 +5810,7 @@ export type Database = {
           shipping: number | null
           user_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "orders_agent_id_fkey"
@@ -4636,6 +5850,7 @@ export type Database = {
           unit_price: number | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           delivered_qty?: never
           order_id?: string | null
@@ -4722,6 +5937,7 @@ export type Database = {
           user_id: string | null
           warehouse_qty: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "products_user_id_fkey"
@@ -4742,6 +5958,7 @@ export type Database = {
           sender_shipping: number | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           agent_id?: string | null
           id?: string | null
@@ -4800,7 +6017,10 @@ export type Database = {
       }
     }
     Functions: {
-      can_edit_dev_prompt: { Args: never; Returns: boolean }
+      can_edit_dev_prompt: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       cancel_operation: {
         Args: { p_operation_id: string; p_reason?: string; p_user_id?: string }
         Returns: string
@@ -4880,6 +6100,72 @@ export type Database = {
           p_order_id?: string
         }
         Returns: string
+      }
+      dafter_api_claim_webhook_deliveries: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempt_number: number
+          delivery_id: string
+          endpoint_url: string
+          event_created_at: string
+          event_payload: Json
+          event_type: string
+          owner_user_id: string
+          retry_generation: number
+          secret_ciphertext: string
+          webhook_id: string
+          workspace_id: string
+        }[]
+      }
+      dafter_api_create_order: {
+        Args: {
+          p_api_key_id: string
+          p_idempotency_key: string
+          p_owner_user_id: string
+          p_payload: Json
+          p_request_hash: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
+      dafter_api_create_webhook: {
+        Args: {
+          p_endpoint_url: string
+          p_events: string[]
+          p_id: string
+          p_name: string
+          p_owner_user_id: string
+          p_secret_ciphertext: string
+          p_workspace_id: string
+        }
+        Returns: string
+      }
+      dafter_api_expand_outbox: { Args: { p_limit?: number }; Returns: number }
+      dafter_api_finish_webhook_delivery: {
+        Args: {
+          p_attempt_number: number
+          p_delivery_id: string
+          p_duration_ms: number
+          p_error_summary: string
+          p_response_summary: Json
+          p_retry_after_seconds?: number
+          p_retry_generation: number
+          p_status_code: number
+          p_succeeded: boolean
+        }
+        Returns: boolean
+      }
+      dafter_api_retry_webhook_delivery: {
+        Args: { p_delivery_id: string; p_owner_user_id: string }
+        Returns: boolean
+      }
+      dafter_api_take_rate_limit: {
+        Args: {
+          p_api_key_id: string
+          p_owner_user_id: string
+          p_workspace_id: string
+        }
+        Returns: boolean
       }
       dafter_closing_detail: { Args: { p_closing_id: string }; Returns: Json }
       dafter_closing_preview: {
@@ -5038,7 +6324,7 @@ export type Database = {
         }
         Returns: boolean
       }
-      is_admin: { Args: never; Returns: boolean }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       owns_project: { Args: { _project_id: string }; Returns: boolean }
     }
     Enums: {
