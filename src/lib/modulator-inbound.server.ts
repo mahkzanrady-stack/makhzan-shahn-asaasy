@@ -142,7 +142,7 @@ export async function handleModulatorInboundWebhook(request: Request) {
 
     const sourceOrderId =
       typeof event.data.source_order_id === "string" ? event.data.source_order_id : null;
-    const { data: inserted, error: insertError } = await db
+    let { data: inserted, error: insertError } = await db
       .from("api_inbound_events")
       .insert({
         integration_id: integration.id,
