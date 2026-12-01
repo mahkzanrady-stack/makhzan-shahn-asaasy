@@ -430,6 +430,59 @@ function ApiSettingsPage() {
                 </p>
               </div>
 
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label className="text-base">مفتاح الـ API السري</Label>
+                  <div className="flex items-center gap-2">
+                    <code
+                      dir="ltr"
+                      className="flex h-12 min-w-0 flex-1 items-center rounded-xl border bg-muted/40 px-4 text-left text-sm"
+                    >
+                      {access?.keys?.[0]
+                        ? `••••••••••••••••${access.keys[0].last_four}`
+                        : "لا يوجد مفتاح بعد"}
+                    </code>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-12 shrink-0 rounded-xl"
+                      onClick={() => setCreateOpen(true)}
+                      disabled={!access?.api_enabled}
+                    >
+                      <RefreshCw className="ml-2 h-4 w-4" /> توليد مفتاح
+                    </Button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-base">مفتاح التوقيع (HMAC)</Label>
+                  <div className="flex items-center gap-2">
+                    <code
+                      dir="ltr"
+                      className="flex h-12 min-w-0 flex-1 items-center rounded-xl border bg-muted/40 px-4 text-left text-sm"
+                    >
+                      {access?.webhooks?.length ? "••••••••••••••••" : "يُنشأ عند إضافة Webhook"}
+                    </code>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-12 shrink-0 rounded-xl"
+                      onClick={() => {
+                        if (access?.webhooks?.[0]) void rotateWebhookSecret(access.webhooks[0].id);
+                        else setWebhookCreateOpen(true);
+                      }}
+                      disabled={busy || !access?.api_enabled}
+                    >
+                      <RefreshCw className="ml-2 h-4 w-4" />{" "}
+                      {access?.webhooks?.length ? "توليد" : "إضافة ربط"}
+                    </Button>
+                  </div>
+                  <p className="text-sm leading-6 text-muted-foreground">
+                    يُستخدم توقيع HMAC للتحقق من إشعارات Webhook عبر الترويسات الأمنية، ولا تظهر قيمة
+                    السر إلا مرة واحدة.
+                  </p>
+                </div>
+              </div>
+
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-lg font-semibold">مفاتيح الوصول</h3>
@@ -527,11 +580,147 @@ function ApiSettingsPage() {
           </Card>
 
           <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
+            <CardHeader className="pb-3 text-right">
+              <CardTitle className="text-2xl">أرشيف عمليات الـ API الواردة</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {!access?.logs?.length ? (
+                <div className="rounded-xl border border-dashed p-8 text-center text-lg text-muted-foreground">
+                  لا توجد عمليات بعد
+                </div>
+              ) : (
+                <div className="max-h-[28rem] space-y-2 overflow-y-auto">
+                  {access.logs.map((log) => (
+                    <div
+                      key={log.id}
+                      className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <code dir="ltr" className="rounded bg-muted px-1.5 py-0.5 text-xs">
+                            {log.method}
+                          </code>
+                          <code dir="ltr" className="break-all text-xs">
+                            {log.path}
+                          </code>
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          <time dateTime={log.created_at}>
+                            {new Date(log.created_at).toLocaleString("ar-EG")}
+                          </time>{" "}
+                          · {log.duration_ms} مللي ثانية{log.error_code && ` · ${log.error_code}`}
+                        </p>
+                      </div>
+                      <span
+                        className={`w-fit rounded-full px-2 py-1 text-xs ${log.status_code < 400 ? "bg-emerald-500/10 text-emerald-700" : "bg-destructive/10 text-destructive"}`}
+                      >
+                        {log.status_code}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
+            <CardHeader className="pb-3 text-right">
+              <CardTitle className="text-2xl">ربط نظام خارجي</CardTitle>
+              <p className="mt-1 text-base leading-7 text-muted-foreground">
+                شركة شحن، نظام حسابي أو ERP — أرسل له الأحداث المختارة تلقائيًا.
+              </p>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={createWebhook} className="space-y-5">
+                <div className="space-y-2">
+                  <Label htmlFor="inline-webhook-name" className="text-base">
+                    اسم النظام
+                  </Label>
+                  <Input
+                    id="inline-webhook-name"
+                    value={webhookName}
+                    onChange={(event) => setWebhookName(event.target.value)}
+                    maxLength={100}
+                    placeholder="مثال: شركة الشحن"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="inline-webhook-url" className="text-base">
+                    رابط الـ Webhook
+                  </Label>
+                  <Input
+                    id="inline-webhook-url"
+                    type="url"
+                    dir="ltr"
+                    value={webhookUrl}
+                    onChange={(event) => setWebhookUrl(event.target.value)}
+                    placeholder="https://example.com/webhooks"
+                    required
+                  />
+                </div>
+                <div className="space-y-3">
+                  <Label className="text-base">الأحداث المرسلة</Label>
+                  {WEBHOOK_EVENTS.map((eventName) => (
+                    <label
+                      key={eventName}
+                      className="flex cursor-pointer items-center gap-3 text-base"
+                    >
+                      <input
+                        type="checkbox"
+                        className="h-5 w-5 rounded-full"
+                        checked={webhookEvents.includes(eventName)}
+                        onChange={(event) =>
+                          setWebhookEvents((current) =>
+                            event.target.checked
+                              ? [...current, eventName]
+                              : current.filter((item) => item !== eventName),
+                          )
+                        }
+                      />
+                      <code dir="ltr" className="text-sm">
+                        {eventName}
+                      </code>
+                      <span>
+                        {eventName === "order.created"
+                          ? "فور تأكيد طلب جديد في المحادثة"
+                          : "عند تغيير حالة طلب"}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+                  {editingWebhookId && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="rounded-xl"
+                      onClick={() => {
+                        setEditingWebhookId(null);
+                        setWebhookName("");
+                        setWebhookUrl("");
+                        setWebhookEvents(["order.created"]);
+                      }}
+                    >
+                      إلغاء التعديل
+                    </Button>
+                  )}
+                  <Button
+                    type="submit"
+                    disabled={busy || !webhookEvents.length}
+                    className="rounded-xl"
+                  >
+                    {editingWebhookId ? "حفظ التغييرات" : "حفظ"}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+          <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
             <CardHeader className="flex flex-col items-start gap-2 pb-3 text-right sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <CardTitle className="text-2xl">ربط نظام خارجي</CardTitle>
+                <CardTitle className="text-2xl">الأنظمة الخارجية المرتبطة</CardTitle>
                 <p className="mt-1 text-base leading-7 text-muted-foreground">
-                  شركة شحن، نظام حسابي أو ERP — أرسل له الأحداث المختارة تلقائيًا.
+                  إدارة الأنظمة الخارجية وسجل عمليات التسليم وإعادة المحاولات.
                 </p>
               </div>
               <Button
@@ -665,50 +854,6 @@ function ApiSettingsPage() {
                     </div>
                   </div>
                 ))
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="overflow-hidden rounded-2xl border-2 shadow-sm">
-            <CardHeader className="pb-3 text-right">
-              <CardTitle className="text-2xl">أرشيف عمليات الـ API الواردة</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {!access?.logs?.length ? (
-                <div className="rounded-xl border border-dashed p-8 text-center text-lg text-muted-foreground">
-                  لا توجد عمليات بعد
-                </div>
-              ) : (
-                <div className="max-h-[28rem] space-y-2 overflow-y-auto">
-                  {access.logs.map((log) => (
-                    <div
-                      key={log.id}
-                      className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <code dir="ltr" className="rounded bg-muted px-1.5 py-0.5 text-xs">
-                            {log.method}
-                          </code>
-                          <code dir="ltr" className="break-all text-xs">
-                            {log.path}
-                          </code>
-                        </div>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          <time dateTime={log.created_at}>
-                            {new Date(log.created_at).toLocaleString("ar-EG")}
-                          </time>{" "}
-                          · {log.duration_ms} مللي ثانية{log.error_code && ` · ${log.error_code}`}
-                        </p>
-                      </div>
-                      <span
-                        className={`w-fit rounded-full px-2 py-1 text-xs ${log.status_code < 400 ? "bg-emerald-500/10 text-emerald-700" : "bg-destructive/10 text-destructive"}`}
-                      >
-                        {log.status_code}
-                      </span>
-                    </div>
-                  ))}
-                </div>
               )}
             </CardContent>
           </Card>
