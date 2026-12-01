@@ -307,7 +307,7 @@ function ApiSettingsPage() {
   }
 
   return (
-    <div dir="rtl" className="mx-auto max-w-4xl space-y-6 pb-8" lang="ar">
+    <div dir="rtl" className="mx-auto max-w-4xl space-y-6 pb-4" lang="ar">
       <header className="space-y-1 px-1 text-right">
         <h1 className="text-3xl font-bold tracking-tight">الاتصال بالـ API</h1>
         <p className="text-base text-muted-foreground">

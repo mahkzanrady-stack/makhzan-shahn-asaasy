@@ -109,7 +109,7 @@ function AuthenticatedLayout() {
       </aside>
 
       {/* المحتوى */}
-      <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         {/* شريط علوي للموبايل */}
         <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-sidebar-border bg-sidebar px-4 py-3 text-sidebar-foreground shadow-sm md:hidden">
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
@@ -144,7 +144,7 @@ function AuthenticatedLayout() {
           <BrandLogo compact lightText className="min-w-0 flex-1" imageClassName="h-8 w-10" />
         </header>
 
-        <div className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-7 lg:p-8">
+        <div className="mx-auto min-h-0 w-full max-w-6xl flex-1 p-4 md:p-7 lg:p-8">
           <Outlet />
         </div>
       </main>
