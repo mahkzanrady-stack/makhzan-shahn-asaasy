@@ -177,12 +177,15 @@ async function setApiEnabled(request: Request) {
     const workspace = await ensureWorkspace(auth.db, auth.userId);
     const { data, error } = await auth.db
       .from("api_workspaces")
-      .update({ api_enabled: body.api_enabled })
-      .eq("id", workspace.id)
-      .eq("owner_user_id", auth.userId)
+      .upsert(
+        { id: workspace.id, owner_user_id: auth.userId, api_enabled: body.api_enabled },
+        { onConflict: "owner_user_id" },
+      )
       .select("id,api_enabled")
       .single();
     if (error) throw error;
+    if (!data || data.api_enabled !== body.api_enabled)
+      throw new Error("api_enabled_write_not_confirmed");
     await audit(
       workspace.id,
       auth.userId,

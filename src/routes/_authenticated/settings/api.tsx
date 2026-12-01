@@ -153,13 +153,14 @@ function ApiSettingsPage() {
     void load();
   }, [load]);
 
-  async function toggleApi(nextValue = !access?.api_enabled) {
+  async function toggleApi() {
     if (!access) return;
     setBusy(true);
     try {
+      const nextValue = !access.api_enabled;
       await request("PATCH", { api_enabled: nextValue });
       await load();
-      toast.success(nextValue ? "تم تشغيل الربط الرئيسي" : "تم إيقاف الربط الرئيسي");
+      toast.success("تم تحديث حالة API");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "تعذر تحديث الحالة");
     } finally {
@@ -409,25 +410,13 @@ function ApiSettingsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center justify-between gap-4 px-1">
-                <div className="flex items-center gap-3">
-                  <Switch
-                    checked={!!access?.api_enabled}
-                    onCheckedChange={(checked) => void toggleApi(checked)}
-                    disabled={busy || !access}
-                    aria-label="تفعيل الربط الرئيسي"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="rounded-xl"
-                    onClick={() => void toggleApi(!access?.api_enabled)}
-                    disabled={busy || !access}
-                  >
-                    {access?.api_enabled ? "إيقاف الربط" : "تشغيل الربط"}
-                  </Button>
-                </div>
-                <p className="text-base font-medium">تفعيل الربط الرئيسي</p>
+                <p className="text-base font-medium">تفعيل الربط</p>
+                <Switch
+                  checked={!!access?.api_enabled}
+                  onCheckedChange={() => void toggleApi()}
+                  disabled={busy || !access}
+                  aria-label="تفعيل الربط"
+                />
               </div>
               <div className="overflow-hidden rounded-xl border">
                 {SCOPES.slice(0, 4).map((scope, index) => {
