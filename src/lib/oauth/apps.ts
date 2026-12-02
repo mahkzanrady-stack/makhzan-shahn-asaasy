@@ -61,9 +61,11 @@ export function getOAuthScopeLabel(scope: string): string {
 export type IntegrationStatus = "connected" | "disconnected" | "needs_reauth";
 
 export type IntegrationSummary = {
-  appId: ApprovedAppId;
+  /** Static legacy apps and admin-managed external OAuth providers share one stable key. */
+  appId: string;
   name: string;
   description: string;
+  logoUrl: string | null;
   status: IntegrationStatus;
   connectedAt: string | null;
   lastRefreshedAt: string | null;

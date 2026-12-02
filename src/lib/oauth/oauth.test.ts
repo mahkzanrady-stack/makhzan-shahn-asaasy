@@ -32,6 +32,7 @@ import {
   getValidOutboundAccessToken,
   listWorkspaceIntegrations,
   startOutboundOAuth,
+  applyTokenEndpointAuth,
 } from "./client.server";
 import { getOAuthServerMetadata, resolveOAuthIssuer } from "./metadata.server";
 import { createManagedOAuthClient } from "./admin.server";
@@ -45,6 +46,7 @@ function createInMemoryOAuthDb() {
     oauth_connections: [],
     oauth_connection_secrets: [],
     oauth_client_states: [],
+    oauth_client_providers: [],
     oauth_authorization_codes: [],
     oauth_server_tokens: [],
     oauth_server_clients: [],
@@ -104,6 +106,12 @@ function createInMemoryOAuthDb() {
 
     const builder: any = {
       select() {
+        return builder;
+      },
+      order() {
+        return builder;
+      },
+      limit() {
         return builder;
       },
       insert(data: Row) {
@@ -290,6 +298,52 @@ test("Basic Auth parser decodes credentials and rejects non-Basic headers", () =
     clientSecret: "secret:value",
   });
   assert.equal(parseBasicAuthHeader("Bearer abc"), null);
+});
+
+test("outbound OAuth applies Basic, POST, and no-secret token endpoint authentication correctly", () => {
+  const base = {
+    appId: "oauthp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    name: "Auth method test",
+    clientAuthorizeUrl: "https://identity.example/authorize",
+    clientTokenUrl: "https://identity.example/token",
+    clientRevokeUrl: null,
+    outboundClientId: "client:id",
+    outboundClientSecret: "secret:value",
+    defaultOutboundScopes: ["openid"],
+    pkceMethod: "S256" as const,
+    managed: true,
+  };
+
+  const basicForm = new URLSearchParams({ grant_type: "authorization_code" });
+  const basicHeaders = applyTokenEndpointAuth(basicForm, {
+    ...base,
+    tokenEndpointAuthMethod: "client_secret_basic",
+  });
+  assert.equal(basicHeaders.get("authorization"), `Basic ${btoa("client%3Aid:secret%3Avalue")}`);
+  assert.equal(basicForm.has("client_id"), false);
+  assert.equal(basicForm.has("client_secret"), false);
+
+  const postForm = new URLSearchParams({ grant_type: "authorization_code" });
+  const postHeaders = applyTokenEndpointAuth(postForm, {
+    ...base,
+    tokenEndpointAuthMethod: "client_secret_post",
+  });
+  assert.equal(postHeaders.has("authorization"), false);
+  assert.equal(postForm.get("client_id"), "client:id");
+  assert.equal(postForm.get("client_secret"), "secret:value");
+
+  const publicForm = new URLSearchParams({
+    grant_type: "authorization_code",
+    client_secret: "old",
+  });
+  const publicHeaders = applyTokenEndpointAuth(publicForm, {
+    ...base,
+    outboundClientSecret: null,
+    tokenEndpointAuthMethod: "none",
+  });
+  assert.equal(publicHeaders.has("authorization"), false);
+  assert.equal(publicForm.get("client_id"), "client:id");
+  assert.equal(publicForm.has("client_secret"), false);
 });
 
 test("Approved apps registry allows Modrator and Kassebni and rejects unknown apps or redirect URIs", async () => {
@@ -777,6 +831,15 @@ test("Dafter OAuth Client handles connect, CSRF isolation, encrypted storage, re
     const workspaceId = db.tables["api_workspaces"]!.find((w) => w["owner_user_id"] === USER_A)![
       "id"
     ];
+    db.tables["oauth_connections"]!.push({
+      id: "independent-inbound-grant",
+      workspace_id: workspaceId,
+      owner_user_id: USER_A,
+      app_id: "modrator",
+      direction: "inbound",
+      status: "connected",
+      revoked_at: null,
+    });
     const validToken = await getValidOutboundAccessToken(
       { workspaceId, ownerUserId: USER_A, appId: "modrator" },
       { db, fetchImpl: mockFetch },
@@ -790,7 +853,104 @@ test("Dafter OAuth Client handles connect, CSRF isolation, encrypted storage, re
     assert.equal(disconnected.ok, true);
     assert.equal(revokedRemote, true);
     assert.equal(db.tables["oauth_connection_secrets"]!.length, 0);
+    assert.equal(
+      db.tables["oauth_connections"]!.find((row) => row["id"] === "independent-inbound-grant")![
+        "status"
+      ],
+      "connected",
+      "disconnecting outbound OAuth must preserve the independent inbound server grant",
+    );
     const listAfter = await listWorkspaceIntegrations(USER_A, db);
     assert.equal(listAfter.find((i) => i.appId === "modrator")?.status, "disconnected");
+  });
+});
+
+test("Admin OAuth provider test exchanges a code but never persists or returns its token", async () => {
+  await withTestEnv(async () => {
+    const db = createInMemoryOAuthDb();
+    const appId = `oauthp_${"a".repeat(32)}`;
+    db.tables["oauth_client_providers"]!.push({
+      id: crypto.randomUUID(),
+      app_id: appId,
+      name: "Test identity provider",
+      description: "deterministic test provider",
+      logo_url: null,
+      issuer_url: "https://identity.example",
+      discovery_url: null,
+      authorization_url: "https://identity.example/authorize",
+      token_url: "https://identity.example/token",
+      revocation_url: null,
+      client_id: "test-client-id",
+      client_secret_ciphertext: await encryptOAuthSecret("test-client-secret", TEST_ENC_KEY),
+      token_endpoint_auth_method: "client_secret_basic",
+      pkce_method: "S256",
+      scopes: ["openid", "profile"],
+      status: "draft",
+      last_tested_at: null,
+      last_test_ok: null,
+      last_test_error: null,
+    });
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      const queryType = url.searchParams.get("type");
+      return new Response(
+        JSON.stringify({
+          Status: 0,
+          Answer: queryType === "A" ? [{ type: 1, data: "8.8.8.8" }] : [],
+        }),
+        { status: 200, headers: { "content-type": "application/dns-json" } },
+      );
+    }) as typeof fetch;
+    try {
+      const started = await startOutboundOAuth(
+        { userId: USER_A, appId, origin: "https://dafter.example.com", testConnection: true },
+        db,
+      );
+      assert.equal(started.ok, true);
+      if (!started.ok) return;
+      const mockTokenFetch: typeof fetch = async (_input, init) => {
+        const headers = new Headers(init?.headers);
+        assert.match(headers.get("authorization") ?? "", /^Basic /);
+        assert.equal(new URLSearchParams(String(init?.body ?? "")).has("client_secret"), false);
+        return new Response(
+          JSON.stringify({ access_token: "must-not-persist-or-return", expires_in: 3600 }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      };
+      const completed = await completeOutboundOAuth(
+        { userId: USER_A, code: "authorization-code", state: started.state },
+        { db, fetchImpl: mockTokenFetch },
+      );
+      assert.deepEqual(completed, {
+        ok: true,
+        appId,
+        appName: "Test identity provider",
+        testConnection: true,
+      });
+      assert.equal(JSON.stringify(completed).includes("must-not-persist-or-return"), false);
+      assert.equal(db.tables["oauth_connection_secrets"]!.length, 0);
+      assert.equal(db.tables["oauth_connections"]!.length, 0);
+      assert.equal(db.tables["oauth_client_providers"]![0]!["last_test_ok"], true);
+      assert.equal(db.tables["oauth_client_providers"]![0]!["status"], "ready");
+      assert.equal(
+        (await listWorkspaceIntegrations(USER_A, db)).some(
+          (integration) => integration.appId === appId,
+        ),
+        false,
+        "unactivated providers must not be listed to users",
+      );
+      db.tables["oauth_client_providers"]![0]!["status"] = "active";
+      assert.equal(
+        (await listWorkspaceIntegrations(USER_A, db)).some(
+          (integration) => integration.appId === appId,
+        ),
+        true,
+        "successfully tested and activated providers become available to users",
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

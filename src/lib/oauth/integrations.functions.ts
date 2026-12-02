@@ -2,10 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { APPROVED_APP_IDS, getOAuthScopeLabel, type IntegrationSummary } from "./apps";
+import { getOAuthScopeLabel, type IntegrationSummary } from "./apps";
+import { resolveOAuthIssuer } from "./metadata.server";
 
 const appIdSchema = z.object({
-  appId: z.enum(APPROVED_APP_IDS),
+  appId: z.string().regex(/^(?:modrator|kassebni|oauthp_[0-9a-f]{32})$/),
 });
 
 const callbackSchema = z.object({
@@ -41,7 +42,14 @@ export const startIntegrationConnectFn = createServerFn({ method: "POST" })
   .inputValidator((data) => appIdSchema.parse(data))
   .handler(async ({ data, context }) => {
     const request = getRequest();
-    const origin = new URL(request.url).origin;
+    const origin = resolveOAuthIssuer(request);
+    if (!origin) {
+      return {
+        ok: false as const,
+        code: "oauth_issuer_not_configured",
+        message: "عنوان Dafter الرسمي غير مضبوط؛ تعذر إنشاء Callback موثوق.",
+      };
+    }
     const { startOutboundOAuth } = await import("./client.server");
     const result = await startOutboundOAuth({
       userId: context.userId,

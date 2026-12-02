@@ -2,7 +2,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { Blocks, CheckCircle2, CircleOff, Link2, LoaderCircle, AlertTriangle, Unlink } from "lucide-react";
+import {
+  Blocks,
+  CheckCircle2,
+  CircleOff,
+  Link2,
+  LoaderCircle,
+  AlertTriangle,
+  Unlink,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { ApprovedAppId, IntegrationSummary } from "@/lib/oauth/apps";
+import type { IntegrationSummary } from "@/lib/oauth/apps";
 import {
   disconnectIntegrationFn,
   listIntegrationsFn,
@@ -32,7 +40,10 @@ export const Route = createFileRoute("/_authenticated/settings/integrations")({
       { title: "التكاملات | Dafter" },
       { name: "description", content: "اربط حسابك في Dafter مع التطبيقات المعتمدة بسهولة وأمان." },
       { property: "og:title", content: "التكاملات | Dafter" },
-      { property: "og:description", content: "اربط حسابك في Dafter مع التطبيقات المعتمدة بسهولة وأمان." },
+      {
+        property: "og:description",
+        content: "اربط حسابك في Dafter مع التطبيقات المعتمدة بسهولة وأمان.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -83,7 +94,7 @@ function IntegrationsPage() {
   const startConnect = useServerFn(startIntegrationConnectFn);
   const disconnectApp = useServerFn(disconnectIntegrationFn);
 
-  const [busyApp, setBusyApp] = useState<ApprovedAppId | null>(null);
+  const [busyApp, setBusyApp] = useState<string | null>(null);
   const [disconnectTarget, setDisconnectTarget] = useState<IntegrationSummary | null>(null);
 
   async function handleConnect(app: IntegrationSummary) {
@@ -141,8 +152,12 @@ function IntegrationsPage() {
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                        <Blocks className="h-5 w-5" />
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary/10 text-primary">
+                        {app.logoUrl ? (
+                          <img src={app.logoUrl} alt="" className="h-full w-full object-contain" />
+                        ) : (
+                          <Blocks className="h-5 w-5" />
+                        )}
                       </div>
                       <div>
                         <h2 className="text-lg font-bold text-foreground">{app.name}</h2>
@@ -172,13 +187,21 @@ function IntegrationsPage() {
                       فصل
                     </Button>
                   ) : (
-                    <Button className="w-full" disabled={isBusy} onClick={() => handleConnect(app)}>
+                    <Button
+                      className="w-full"
+                      disabled={isBusy || !app.canConnect}
+                      onClick={() => handleConnect(app)}
+                    >
                       {isBusy ? (
                         <LoaderCircle className="ml-2 h-4 w-4 animate-spin" />
                       ) : (
                         <Link2 className="ml-2 h-4 w-4" />
                       )}
-                      {app.status === "needs_reauth" ? "إعادة الربط" : "ربط"}
+                      {!app.canConnect
+                        ? "غير متاح حاليًا"
+                        : app.status === "needs_reauth"
+                          ? "إعادة الربط"
+                          : "ربط"}
                     </Button>
                   )}
                 </div>

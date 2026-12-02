@@ -26,6 +26,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { OAUTH_SCOPES } from "@/lib/oauth/apps";
 import type { ManagedOAuthClient } from "@/lib/oauth/admin.server";
+import OAuthClientProvidersAdminPanel from "./oauth-client-providers.admin";
 import {
   createOAuthAdminClientFn,
   getOAuthAdminOverviewFn,
@@ -325,6 +326,10 @@ function OAuthAdminPage() {
           </div>
         </div>
       </header>
+
+      <section className="space-y-3 border-t pt-6">
+        <OAuthClientProvidersAdminPanel />
+      </section>
 
       {!data.issuer && (
         <div className="flex gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">

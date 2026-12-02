@@ -30,6 +30,7 @@ function OAuthCallbackPage() {
   const completeCallback = useServerFn(completeIntegrationCallbackFn);
   const startedRef = useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [testModeError, setTestModeError] = useState(false);
 
   useEffect(() => {
     if (startedRef.current) return;
@@ -52,11 +53,17 @@ function OAuthCallbackPage() {
         const result = await completeCallback({ data: { code, state, error } });
         if (!result.ok) {
           setErrorMessage(result.message);
+          setTestModeError(result.testConnection === true);
           return;
         }
-        await queryClient.invalidateQueries({ queryKey: ["oauth-integrations"] });
-        toast.success(`تم ربط ${result.appName} بنجاح.`);
-        navigate({ to: "/settings/integrations", replace: true });
+        if (result.testConnection) {
+          toast.success(`نجح اختبار التفويض مع ${result.appName}؛ لم تُحفظ رموز الاختبار.`);
+          navigate({ to: "/settings/oauth", replace: true });
+        } else {
+          await queryClient.invalidateQueries({ queryKey: ["oauth-integrations"] });
+          toast.success(`تم ربط ${result.appName} بنجاح.`);
+          navigate({ to: "/settings/integrations", replace: true });
+        }
       } catch {
         setErrorMessage("حدث خطأ غير متوقع أثناء إتمام الربط. يرجى المحاولة مرة أخرى.");
       }
@@ -88,7 +95,9 @@ function OAuthCallbackPage() {
         <CardContent className="flex flex-col items-center gap-4">
           {errorMessage ? (
             <Button asChild className="w-full">
-              <Link to="/settings/integrations">العودة إلى التكاملات</Link>
+              <Link to={testModeError ? "/settings/oauth" : "/settings/integrations"}>
+                {testModeError ? "العودة إلى إدارة OAuth" : "العودة إلى التكاملات"}
+              </Link>
             </Button>
           ) : (
             <LoaderCircle className="h-7 w-7 animate-spin text-primary" />
