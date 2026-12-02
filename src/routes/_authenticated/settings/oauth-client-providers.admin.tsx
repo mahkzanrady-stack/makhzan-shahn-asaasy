@@ -276,7 +276,8 @@ export default function OAuthClientProvidersAdminPanel() {
       <header className="space-y-1">
         <h2 className="text-xl font-bold">الاتصال بمزوّد OAuth خارجي</h2>
         <p className="text-sm text-muted-foreground">
-          أرسل بيانات إعادة التوجيه إلى الطرف الآخر، ثم الصق بيانات اعتماده هنا لاستخدام OAuth عبره.
+          سجّل عنوان Callback لدى الطرف الآخر، ثم احفظ بياناته واختبرها من بطاقة المزود. بعد نجاح
+          الاختبار فعّل المزود، ثم افتح «التكاملات» واضغط «ربط» لإتمام الاتصال الدائم.
         </p>
       </header>
 
@@ -569,7 +570,15 @@ export default function OAuthClientProvidersAdminPanel() {
                         variant="outline"
                         size="sm"
                         onClick={() => void startTest(provider)}
-                        disabled={isWorking || provider.status === "draft"}
+                        disabled={
+                          isWorking ||
+                          provider.status === "disabled" ||
+                          !provider.authorizationUrl ||
+                          !provider.tokenUrl ||
+                          !provider.clientId ||
+                          !provider.scopes.length ||
+                          (provider.tokenEndpointAuthMethod !== "none" && !provider.hasClientSecret)
+                        }
                       >
                         <ExternalLink className="ml-2 h-4 w-4" />
                         اختبار OAuth
