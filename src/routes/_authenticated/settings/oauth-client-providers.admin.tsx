@@ -274,19 +274,25 @@ export default function OAuthClientProvidersAdminPanel() {
   return (
     <div dir="rtl" className="mx-auto max-w-5xl space-y-6">
       <header className="space-y-1">
-        <h2 className="text-xl font-bold">مزودو تسجيل الدخول الخارجيون</h2>
+        <h2 className="text-xl font-bold">الاتصال بمزوّد OAuth خارجي</h2>
         <p className="text-sm text-muted-foreground">
-          إدارة اتصالات OAuth مع مزودي الهوية، واختبارها قبل إتاحتها للمستخدمين.
+          أرسل بيانات إعادة التوجيه إلى الطرف الآخر، ثم الصق بيانات اعتماده هنا لاستخدام OAuth عبره.
         </p>
       </header>
 
       <Card>
         <CardContent className="space-y-4 p-4">
+          <div>
+            <h3 className="font-semibold">معلومات ترسلها إلى الطرف الآخر</h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              سجّل عنوان Callback أدناه في إعدادات تطبيقك لدى مزوّد الهوية، كـ Redirect URI، حرفيًا.
+            </p>
+          </div>
           <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
             <p>
-              <b>سجّل عنوان Callback لدى المزود الخارجي.</b> انسخ العنوان أدناه وأضفه حرفيًا إلى
-              إعدادات التطبيق/Redirect URI لدى مزود الهوية قبل الاختبار.
+              <b>هذا هو عنوان العودة إلى دفتر.</b> يجب أن يضيفه مسؤول التطبيق الخارجي إلى قائمة
+              عناوين Redirect URI المسموح بها قبل اختبار الربط.
             </p>
           </div>
           <CopyRow
@@ -306,12 +312,10 @@ export default function OAuthClientProvidersAdminPanel() {
         <CardContent className="p-4 md:p-6">
           <form onSubmit={submit} className="space-y-4">
             <div>
-              <h3 className="font-semibold">
-                {form.id ? "تعديل إعدادات المزود" : "إضافة مزود OAuth"}
-              </h3>
+              <h3 className="font-semibold">بيانات تلصقها من الطرف الآخر</h3>
               <p className="mt-1 text-xs text-muted-foreground">
-                يمكن ترك Client Secret فارغًا عند التعديل للاحتفاظ بالسر الحالي؛ لا يُعاد عرض السر
-                المحفوظ.
+                خذ Client ID وClient Secret وروابط OAuth وScopes من لوحة تحكم التطبيق الخارجي. يمكن
+                ترك Client Secret فارغًا عند التعديل للاحتفاظ بالسر الحالي؛ لا يُعاد عرض السر المحفوظ.
               </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
