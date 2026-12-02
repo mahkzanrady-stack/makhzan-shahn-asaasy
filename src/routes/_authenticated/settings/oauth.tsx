@@ -24,6 +24,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { OAUTH_SCOPES } from "@/lib/oauth/apps";
 import type { ManagedOAuthClient } from "@/lib/oauth/admin.server";
 import OAuthClientProvidersAdminPanel from "./oauth-client-providers.admin";
@@ -45,10 +46,10 @@ const overviewQueryOptions = queryOptions({
 export const Route = createFileRoute("/_authenticated/settings/oauth")({
   head: () => ({
     meta: [
-      { title: "بيانات استقبال OAuth | دفتر" },
+      { title: "إدارة OAuth | دفتر" },
       {
         name: "description",
-        content: "إدارة التطبيقات المخولة بالاتصال بدفتر وإعدادات OAuth الواردة.",
+        content: "إدارة اتصالات OAuth الصادرة والواردة مع التطبيقات الخارجية.",
       },
     ],
   }),
@@ -319,17 +320,28 @@ function OAuthAdminPage() {
             <KeyRound className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-foreground">بيانات استقبال OAuth</h1>
+            <h1 className="text-2xl font-bold text-foreground">إدارة OAuth</h1>
             <p className="text-sm text-muted-foreground">
-              إعدادات خادم دفتر وتسجيل التطبيقات التي تطلب الربط به.
+              افصل إعداد اتصال دفتر بالتطبيقات الخارجية عن إعداد استقبال اتصالاتها بدفتر.
             </p>
           </div>
         </div>
       </header>
 
-      <section className="space-y-3 border-t pt-6">
-        <OAuthClientProvidersAdminPanel />
-      </section>
+      <Tabs defaultValue="connection" dir="rtl" className="space-y-4">
+        <TabsList className="grid h-auto w-full max-w-md grid-cols-2">
+          <TabsTrigger value="connection" className="py-2.5">
+            الاتصال
+          </TabsTrigger>
+          <TabsTrigger value="receive" className="py-2.5">
+            الاستقبال
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="connection" forceMount className="space-y-6">
+          <section className="space-y-3 border-t pt-6">
+            <OAuthClientProvidersAdminPanel />
+          </section>
+        </TabsContent>
 
       {!data.issuer && (
         <div className="flex gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
@@ -376,6 +388,7 @@ function OAuthAdminPage() {
         </p>
       )}
 
+      <TabsContent value="receive" forceMount className="space-y-6">
       <section className="space-y-3">
         <SectionTitle
           title="إعدادات خادم دفتر"
@@ -888,6 +901,8 @@ function OAuthAdminPage() {
           بصمة تحقق فقط، وسجلات التدقيق لا تحتوي على السر.
         </p>
       </div>
+      </TabsContent>
+      </Tabs>
     </div>
   );
 }
