@@ -24,7 +24,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { OAUTH_SCOPES } from "@/lib/oauth/apps";
 import type { ManagedOAuthClient } from "@/lib/oauth/admin.server";
 import OAuthClientProvidersAdminPanel from "./oauth-client-providers.admin";
@@ -328,21 +328,6 @@ function OAuthAdminPage() {
         </div>
       </header>
 
-      <Tabs defaultValue="connection" dir="rtl" className="space-y-4">
-        <TabsList className="grid h-auto w-full max-w-md grid-cols-2">
-          <TabsTrigger value="connection" className="py-2.5">
-            الاتصال
-          </TabsTrigger>
-          <TabsTrigger value="receive" className="py-2.5">
-            الاستقبال
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="connection" forceMount className="space-y-6">
-          <section className="space-y-3 border-t pt-6">
-            <OAuthClientProvidersAdminPanel />
-          </section>
-        </TabsContent>
-
       {!data.issuer && (
         <div className="flex gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
@@ -388,7 +373,32 @@ function OAuthAdminPage() {
         </p>
       )}
 
-      <TabsContent value="receive" forceMount className="space-y-6">
+      <Accordion type="multiple" defaultValue={[]} className="space-y-3">
+        <AccordionItem value="connection" className="overflow-hidden rounded-xl border bg-card px-5">
+          <AccordionTrigger className="gap-4 py-5 text-right hover:no-underline">
+            <div className="space-y-1 text-right">
+              <h2 className="text-lg font-bold">الاتصال</h2>
+              <p className="text-sm font-normal text-muted-foreground">
+                إعداد اتصال دفتر بمزوّد OAuth خارجي وإدخال بياناته.
+              </p>
+            </div>
+          </AccordionTrigger>
+          <AccordionContent>
+            <section className="space-y-3 border-t pt-5">
+              <OAuthClientProvidersAdminPanel />
+            </section>
+          </AccordionContent>
+        </AccordionItem>
+        <AccordionItem value="receive" className="overflow-hidden rounded-xl border bg-card px-5">
+          <AccordionTrigger className="gap-4 py-5 text-right hover:no-underline">
+            <div className="space-y-1 text-right">
+              <h2 className="text-lg font-bold">الاستقبال</h2>
+              <p className="text-sm font-normal text-muted-foreground">
+                عرض بيانات OAuth التي تقدّمها دفتر وإدارة التطبيقات التي تتصل بها.
+              </p>
+            </div>
+          </AccordionTrigger>
+          <AccordionContent>
       <section className="space-y-3">
         <SectionTitle
           title="إعدادات خادم دفتر"
@@ -901,8 +911,9 @@ function OAuthAdminPage() {
           بصمة تحقق فقط، وسجلات التدقيق لا تحتوي على السر.
         </p>
       </div>
-      </TabsContent>
-      </Tabs>
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
     </div>
   );
 }
