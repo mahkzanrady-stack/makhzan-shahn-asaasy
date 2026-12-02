@@ -30,6 +30,7 @@ import {
   createOAuthAdminClientFn,
   getOAuthAdminOverviewFn,
   importLegacyOAuthAdminClientFn,
+  initializeOAuthEncryptionKeyVaultFn,
   revealOAuthAdminClientSecretFn,
   rotateOAuthAdminClientSecretFn,
   updateOAuthAdminClientFn,
@@ -78,6 +79,7 @@ function OAuthAdminPage() {
   const createClient = useServerFn(createOAuthAdminClientFn);
   const updateClient = useServerFn(updateOAuthAdminClientFn);
   const importLegacyClient = useServerFn(importLegacyOAuthAdminClientFn);
+  const initializeEncryptionKey = useServerFn(initializeOAuthEncryptionKeyVaultFn);
   const revealSecret = useServerFn(revealOAuthAdminClientSecretFn);
   const rotateSecret = useServerFn(rotateOAuthAdminClientSecretFn);
   const [form, setForm] = useState<FormState>(emptyForm);
@@ -125,6 +127,27 @@ function OAuthAdminPage() {
       toast.success(`تم نسخ ${label}.`);
     } catch {
       toast.error("تعذر النسخ تلقائيًا. حدّد النص وانسخه يدويًا.");
+    }
+  }
+
+  async function initializeVaultKey() {
+    setBusy(true);
+    try {
+      const result = await initializeEncryptionKey();
+      if (result.ready) {
+        toast.success(
+          result.created
+            ? "تمت تهيئة مفتاح OAuth الثابت في Supabase Vault."
+            : "مفتاح OAuth جاهز بالفعل.",
+        );
+      } else {
+        toast.error("تعذر تأكيد جاهزية مفتاح OAuth. لم يتم عرض أي قيمة مفتاح.");
+      }
+      await refreshOverview();
+    } catch (error) {
+      toast.error(messageForError(error));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -322,11 +345,30 @@ function OAuthAdminPage() {
           <div>
             <b>مفتاح التشفير غير مضبوط.</b>
             <p className="mt-1">
-              لا يمكن إصدار أو كشف أسرار العملاء حتى يُضبط OAUTH_TOKEN_ENCRYPTION_KEY على الخادم. هذا
-              المفتاح مطلوب أيضًا لتشفير رموز OAuth القائمة.
+              لا يمكن إصدار أو كشف أسرار العملاء أو استخدام رموز OAuth المشفرة حتى يتوفر مفتاح ثابت.
+              لا تغيّر مفتاح البيئة الموجود؛ عند غيابه يمكن تهيئة مفتاح ثابت في Supabase Vault.
             </p>
+            {data.vaultInitializationNeeded && (
+              <Button className="mt-3" onClick={initializeVaultKey} disabled={busy}>
+                {busy && <LoaderCircle className="ml-2 h-4 w-4 animate-spin" />}
+                تهيئة مفتاح ثابت في Supabase Vault
+              </Button>
+            )}
+            {data.encryptionKeySource === "invalid-environment" && (
+              <p className="mt-2 text-destructive">
+                متغير البيئة موجود لكنه غير صالح؛ صحّحه في إعدادات الخادم. لم يتم استخدام Vault كبديل
+                تلقائي.
+              </p>
+            )}
           </div>
         </div>
+      )}
+      {data.encryptionConfigured && (
+        <p className="text-xs text-muted-foreground">
+          مفتاح التشفير جاهز — المصدر:{" "}
+          {data.encryptionKeySource === "environment" ? "بيئة الخادم" : "Supabase Vault"}. لا تُعرض
+          قيمة المفتاح في الواجهة.
+        </p>
       )}
 
       <section className="space-y-3">

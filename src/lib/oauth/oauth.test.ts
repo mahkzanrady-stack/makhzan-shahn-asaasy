@@ -14,6 +14,8 @@ import {
   getApprovedAppConfig,
   isRedirectUriAllowed,
   validateRequestedScopes,
+  resolveOAuthEncryptionKey,
+  getOAuthEncryptionKeyStatus,
 } from "./registry.server";
 import {
   exchangeAuthorizationCode,
@@ -32,6 +34,7 @@ import {
   startOutboundOAuth,
 } from "./client.server";
 import { getOAuthServerMetadata, resolveOAuthIssuer } from "./metadata.server";
+import { createManagedOAuthClient } from "./admin.server";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>;
@@ -166,6 +169,71 @@ function createInMemoryOAuthDb() {
 }
 
 const TEST_ENC_KEY = "test-oauth-encryption-key-with-at-least-64-characters-0123456789abcdef";
+
+test("OAuth encryption key prefers a valid environment key without querying Vault", async () => {
+  const saved = process.env["OAUTH_TOKEN_ENCRYPTION_KEY"];
+  process.env["OAUTH_TOKEN_ENCRYPTION_KEY"] = TEST_ENC_KEY;
+  let rpcCalled = false;
+  try {
+    const db = {
+      rpc: async () => {
+        rpcCalled = true;
+        return { data: null, error: null };
+      },
+    };
+    assert.equal(await resolveOAuthEncryptionKey(db), TEST_ENC_KEY);
+    assert.equal(rpcCalled, false);
+    assert.deepEqual(await getOAuthEncryptionKeyStatus(db), { ready: true, source: "environment" });
+  } finally {
+    if (saved === undefined) delete process.env["OAUTH_TOKEN_ENCRYPTION_KEY"];
+    else process.env["OAUTH_TOKEN_ENCRYPTION_KEY"] = saved;
+  }
+});
+
+test("OAuth encryption key falls back to Vault only when the environment key is absent", async () => {
+  const saved = process.env["OAUTH_TOKEN_ENCRYPTION_KEY"];
+  delete process.env["OAUTH_TOKEN_ENCRYPTION_KEY"];
+  try {
+    const db = {
+      rpc: async (name: string) =>
+        name === "get_oauth_encryption_key"
+          ? { data: TEST_ENC_KEY, error: null }
+          : { data: true, error: null },
+    };
+    assert.equal(await resolveOAuthEncryptionKey(db), TEST_ENC_KEY);
+    assert.deepEqual(await getOAuthEncryptionKeyStatus(db), { ready: true, source: "vault" });
+  } finally {
+    if (saved === undefined) delete process.env["OAUTH_TOKEN_ENCRYPTION_KEY"];
+    else process.env["OAUTH_TOKEN_ENCRYPTION_KEY"] = saved;
+  }
+});
+
+test("OAuth key resolution fails closed without either source and never masks an invalid configured key", async () => {
+  const saved = process.env["OAUTH_TOKEN_ENCRYPTION_KEY"];
+  delete process.env["OAUTH_TOKEN_ENCRYPTION_KEY"];
+  try {
+    const missingDb = { rpc: async () => ({ data: null, error: null }) };
+    await assert.rejects(
+      () => resolveOAuthEncryptionKey(missingDb),
+      /oauth_encryption_key_unavailable/,
+    );
+    assert.deepEqual(await getOAuthEncryptionKeyStatus(missingDb), {
+      ready: false,
+      source: "missing",
+    });
+
+    process.env["OAUTH_TOKEN_ENCRYPTION_KEY"] = "short-invalid-key";
+    const vaultDb = { rpc: async () => ({ data: TEST_ENC_KEY, error: null }) };
+    await assert.rejects(() => resolveOAuthEncryptionKey(vaultDb), /invalid_oauth_encryption_key/);
+    assert.deepEqual(await getOAuthEncryptionKeyStatus(vaultDb), {
+      ready: false,
+      source: "invalid-environment",
+    });
+  } finally {
+    if (saved === undefined) delete process.env["OAUTH_TOKEN_ENCRYPTION_KEY"];
+    else process.env["OAUTH_TOKEN_ENCRYPTION_KEY"] = saved;
+  }
+});
 const USER_A = "11111111-1111-4111-8111-111111111111";
 const USER_B = "22222222-2222-4222-8222-222222222222";
 
@@ -405,6 +473,61 @@ test("Database-managed OAuth clients enforce their own redirect, scopes, secret 
       db,
     );
     assert.equal(disabled.ok, false);
+  });
+});
+
+test("managed OAuth Confidential client stores its secret encrypted and completes authorization", async () => {
+  await withTestEnv(async () => {
+    const db = createInMemoryOAuthDb();
+    const created = await createManagedOAuthClient(
+      USER_A,
+      {
+        name: "Confidential integration test",
+        description: "test client",
+        redirectUris: ["https://confidential.example.com/callback"],
+        allowedScopes: ["integration.connect"],
+        isActive: true,
+        isPublic: false,
+      },
+      db,
+    );
+    assert.equal(created.client.isPublic, false);
+    assert.ok(created.clientSecret);
+    const stored = db.tables["oauth_server_clients"]![0]!;
+    assert.notEqual(stored["secret_ciphertext"], created.clientSecret);
+    assert.equal(
+      await decryptOAuthSecret(String(stored["secret_ciphertext"]), TEST_ENC_KEY),
+      created.clientSecret,
+    );
+    assert.equal(stored["secret_hash"], await sha256Hex(created.clientSecret!));
+
+    const pkce = await generatePkcePair();
+    const validated = await validateAuthorizationRequest(
+      {
+        responseType: "code",
+        clientId: created.client.clientId,
+        redirectUri: "https://confidential.example.com/callback",
+        scope: "integration.connect",
+        state: "confidential-client-state-123",
+        codeChallenge: pkce.codeChallenge,
+        codeChallengeMethod: "S256",
+      },
+      db,
+    );
+    assert.equal(validated.ok, true);
+    if (!validated.ok) return;
+    const issued = await issueAuthorizationCode({ userId: USER_A, validated }, db);
+    const exchanged = await exchangeAuthorizationCode(
+      {
+        clientId: created.client.clientId,
+        clientSecret: created.clientSecret,
+        code: issued.code,
+        redirectUri: "https://confidential.example.com/callback",
+        codeVerifier: pkce.codeVerifier,
+      },
+      db,
+    );
+    assert.equal(exchanged.ok, true);
   });
 });
 

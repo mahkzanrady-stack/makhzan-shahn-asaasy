@@ -271,10 +271,48 @@ export function validateRequestedScopes(
   return { ok: true, scopes: parts as OAuthScope[] };
 }
 
-export function getOAuthEncryptionKey(): string {
-  const key = process.env["OAUTH_TOKEN_ENCRYPTION_KEY"]?.trim();
-  if (!key || key.length < 32) {
-    throw new Error("missing_oauth_encryption_key");
-  }
+function validateOAuthEncryptionKey(key: string): string {
+  if (key.trim().length < 32) throw new Error("invalid_oauth_encryption_key");
   return key;
+}
+
+export async function resolveOAuthEncryptionKey(dbArg?: AdminDb): Promise<string> {
+  const environmentValue = process.env["OAUTH_TOKEN_ENCRYPTION_KEY"];
+  if (environmentValue !== undefined && environmentValue.trim() !== "") {
+    // A configured but invalid primary key must fail closed, never silently switch keys.
+    return validateOAuthEncryptionKey(environmentValue);
+  }
+
+  const db = dbArg ?? (await getAdminDb());
+  const { data, error } = await db.rpc("get_oauth_encryption_key");
+  if (error || typeof data !== "string") throw new Error("oauth_encryption_key_unavailable");
+  try {
+    return validateOAuthEncryptionKey(data);
+  } catch {
+    throw new Error("oauth_encryption_key_unavailable");
+  }
+}
+
+export type OAuthEncryptionKeyStatus = {
+  ready: boolean;
+  source: "environment" | "vault" | "missing" | "invalid-environment";
+};
+
+export async function getOAuthEncryptionKeyStatus(
+  dbArg?: AdminDb,
+): Promise<OAuthEncryptionKeyStatus> {
+  const environmentValue = process.env["OAUTH_TOKEN_ENCRYPTION_KEY"];
+  if (environmentValue !== undefined && environmentValue.trim() !== "") {
+    const valid = environmentValue.trim().length >= 32;
+    return { ready: valid, source: valid ? "environment" : "invalid-environment" };
+  }
+
+  try {
+    const db = dbArg ?? (await getAdminDb());
+    const { data, error } = await db.rpc("oauth_encryption_key_vault_ready");
+    if (!error && data === true) return { ready: true, source: "vault" };
+  } catch {
+    // Do not expose database details or key material to the caller.
+  }
+  return { ready: false, source: "missing" };
 }

@@ -2,8 +2,8 @@ import { OAUTH_SCOPES, isKnownOAuthScope, type OAuthScope } from "./apps";
 import { decryptOAuthSecret, encryptOAuthSecret, generatePrefixedToken, sha256Hex } from "./crypto";
 import {
   getApprovedAppConfig,
-  getOAuthEncryptionKey,
   normalizeExactRedirectUri,
+  resolveOAuthEncryptionKey,
 } from "./registry.server";
 import {
   ensureUserWorkspace,
@@ -130,7 +130,7 @@ export async function createManagedOAuthClient(
   const appId = `partner_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
   const clientId = `dft_client_${generatePrefixedToken("", 24).replace(/^_/, "")}`;
   const clientSecret = settings.isPublic ? null : generatePrefixedToken("dft_secret", 40);
-  const encryptionKey = clientSecret ? getOAuthEncryptionKey() : null;
+  const encryptionKey = clientSecret ? await resolveOAuthEncryptionKey(db) : null;
   const { data, error } = await db
     .from("oauth_server_clients")
     .insert({
@@ -188,7 +188,7 @@ export async function importLegacyOAuthClient(
 
   const now = new Date().toISOString();
   const secret = config.serverClientSecret;
-  const key = secret ? getOAuthEncryptionKey() : null;
+  const key = secret ? await resolveOAuthEncryptionKey(db) : null;
   const { data, error } = await db
     .from("oauth_server_clients")
     .insert({
@@ -302,7 +302,7 @@ export async function revealManagedOAuthClientSecret(
   const clientSecret =
     data.is_public || !data.secret_ciphertext
       ? null
-      : await decryptOAuthSecret(data.secret_ciphertext, getOAuthEncryptionKey());
+      : await decryptOAuthSecret(data.secret_ciphertext, await resolveOAuthEncryptionKey(db));
   await auditAdminAction(
     db,
     actorUserId,
@@ -328,7 +328,7 @@ export async function rotateManagedOAuthClientSecret(
   if (current.is_public) throw new Error("oauth_public_client_has_no_secret");
   const clientSecret = generatePrefixedToken("dft_secret", 40);
   const now = new Date().toISOString();
-  const encryptionKey = getOAuthEncryptionKey();
+  const encryptionKey = await resolveOAuthEncryptionKey(db);
   const { error } = await db
     .from("oauth_server_clients")
     .update({

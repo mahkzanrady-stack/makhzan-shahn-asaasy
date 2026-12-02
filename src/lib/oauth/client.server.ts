@@ -14,8 +14,8 @@ import {
 } from "./crypto";
 import {
   getApprovedAppConfig,
-  getOAuthEncryptionKey,
   normalizeExactRedirectUri,
+  resolveOAuthEncryptionKey,
 } from "./registry.server";
 import {
   ensureUserWorkspace,
@@ -86,8 +86,7 @@ export async function startOutboundOAuth(
   params: { userId: string; appId: string; origin: string },
   dbArg?: AdminDb,
 ): Promise<
-  | { ok: true; authorizeUrl: string; state: string }
-  | { ok: false; code: string; message: string }
+  { ok: true; authorizeUrl: string; state: string } | { ok: false; code: string; message: string }
 > {
   if (!isApprovedAppId(params.appId)) {
     return { ok: false, code: "unapproved_app", message: "هذا التطبيق غير معتمد للربط." };
@@ -101,14 +100,16 @@ export async function startOutboundOAuth(
     };
   }
 
-  const redirectUri = normalizeExactRedirectUri(`${params.origin.replace(/\/+$/, "")}/oauth/callback`);
+  const redirectUri = normalizeExactRedirectUri(
+    `${params.origin.replace(/\/+$/, "")}/oauth/callback`,
+  );
   if (!redirectUri) {
     return { ok: false, code: "invalid_origin", message: "تعذر تحديد رابط العودة الآمن." };
   }
 
   const db = dbArg ?? (await getAdminDb());
   const workspace = await ensureUserWorkspace(db, params.userId);
-  const encKey = getOAuthEncryptionKey();
+  const encKey = await resolveOAuthEncryptionKey(db);
 
   const state = randomBase64Url(32);
   const stateHash = await sha256Hex(state);
@@ -166,8 +167,7 @@ export async function completeOutboundOAuth(
   },
   deps?: { db?: AdminDb; fetchImpl?: typeof fetch },
 ): Promise<
-  | { ok: true; appId: ApprovedAppId; appName: string }
-  | { ok: false; code: string; message: string }
+  { ok: true; appId: ApprovedAppId; appName: string } | { ok: false; code: string; message: string }
 > {
   const state = params.state?.trim() ?? "";
   if (state.length < 8) {
@@ -222,10 +222,14 @@ export async function completeOutboundOAuth(
 
   const code = params.code?.trim() ?? "";
   if (!code || !config.clientTokenUrl) {
-    return { ok: false, code: "invalid_callback", message: "تعذر إتمام الربط. يرجى إعادة المحاولة." };
+    return {
+      ok: false,
+      code: "invalid_callback",
+      message: "تعذر إتمام الربط. يرجى إعادة المحاولة.",
+    };
   }
 
-  const encKey = getOAuthEncryptionKey();
+  const encKey = await resolveOAuthEncryptionKey(db);
   const codeVerifier = await decryptOAuthSecret(stateRow.code_verifier_ciphertext, encKey);
 
   const form = new URLSearchParams({
@@ -277,7 +281,9 @@ export async function completeOutboundOAuth(
   }
 
   const expiresIn =
-    typeof payload.expires_in === "number" && Number.isFinite(payload.expires_in) && payload.expires_in > 0
+    typeof payload.expires_in === "number" &&
+    Number.isFinite(payload.expires_in) &&
+    payload.expires_in > 0
       ? Math.min(payload.expires_in, 365 * 24 * 3600)
       : 3600;
   const tokenExpiresAt = new Date(Date.now() + expiresIn * 1000).toISOString();
@@ -368,7 +374,7 @@ export async function refreshOutboundConnection(
     .maybeSingle();
   if (!secretRow?.refresh_token_ciphertext) return { ok: false, code: "missing_refresh_token" };
 
-  const encKey = getOAuthEncryptionKey();
+  const encKey = await resolveOAuthEncryptionKey(db);
   const refreshToken = await decryptOAuthSecret(secretRow.refresh_token_ciphertext, encKey);
   const form = new URLSearchParams({
     grant_type: "refresh_token",
@@ -387,10 +393,7 @@ export async function refreshOutboundConnection(
 
   if (!response || !response.ok) {
     if (response && (response.status === 400 || response.status === 401)) {
-      await db
-        .from("oauth_connections")
-        .update({ status: "needs_reauth" })
-        .eq("id", conn.id);
+      await db.from("oauth_connections").update({ status: "needs_reauth" }).eq("id", conn.id);
     }
     return { ok: false, code: "refresh_failed" };
   }
@@ -401,7 +404,9 @@ export async function refreshOutboundConnection(
   }
 
   const expiresIn =
-    typeof payload.expires_in === "number" && Number.isFinite(payload.expires_in) && payload.expires_in > 0
+    typeof payload.expires_in === "number" &&
+    Number.isFinite(payload.expires_in) &&
+    payload.expires_in > 0
       ? Math.min(payload.expires_in, 365 * 24 * 3600)
       : 3600;
   const nowIso = new Date().toISOString();
@@ -460,7 +465,7 @@ export async function getValidOutboundAccessToken(
     if (!secretRow?.access_token_ciphertext) return { ok: false, code: "missing_access_token" };
     const accessToken = await decryptOAuthSecret(
       secretRow.access_token_ciphertext,
-      getOAuthEncryptionKey(),
+      await resolveOAuthEncryptionKey(db),
     );
     return { ok: true, accessToken };
   }
@@ -500,7 +505,7 @@ export async function disconnectAppIntegration(
 
     if (secretRow && config.clientRevokeUrl) {
       try {
-        const encKey = getOAuthEncryptionKey();
+        const encKey = await resolveOAuthEncryptionKey(db);
         const tokenToRevoke = secretRow.refresh_token_ciphertext
           ? await decryptOAuthSecret(secretRow.refresh_token_ciphertext, encKey)
           : await decryptOAuthSecret(secretRow.access_token_ciphertext, encKey);

@@ -16,7 +16,8 @@ import {
   getOAuthScopeDescriptions,
   resolveOAuthIssuer,
 } from "./metadata.server";
-import { getApprovedAppConfig } from "./registry.server";
+import { getApprovedAppConfig, getOAuthEncryptionKeyStatus } from "./registry.server";
+import { getAdminDb } from "./workspace.server";
 
 const requireOAuthAdmin = requireAdmin;
 
@@ -37,7 +38,10 @@ export const getOAuthAdminOverviewFn = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const request = getRequest();
     const issuer = resolveOAuthIssuer(request);
-    const [clients] = await Promise.all([listManagedOAuthClients()]);
+    const [clients, encryptionKeyStatus] = await Promise.all([
+      listManagedOAuthClients(),
+      getOAuthEncryptionKeyStatus(),
+    ]);
     const managed = new Set(clients.map((client) => client.appId));
     const legacyClients = APPROVED_APP_IDS.map((appId) => {
       const config = getApprovedAppConfig(appId);
@@ -61,7 +65,10 @@ export const getOAuthAdminOverviewFn = createServerFn({ method: "GET" })
       scopes: getOAuthScopeDescriptions(),
       clients,
       legacyClients,
-      encryptionConfigured: Boolean(process.env["OAUTH_TOKEN_ENCRYPTION_KEY"]?.trim()),
+      encryptionConfigured: encryptionKeyStatus.ready,
+      encryptionKeySource: encryptionKeyStatus.source,
+      vaultInitializationNeeded:
+        !encryptionKeyStatus.ready && encryptionKeyStatus.source === "missing",
     };
   });
 
@@ -92,3 +99,18 @@ export const rotateOAuthAdminClientSecretFn = createServerFn({ method: "POST" })
   .middleware([requireOAuthAdmin])
   .inputValidator((data) => clientIdSchema.parse(data))
   .handler(async ({ data, context }) => rotateManagedOAuthClientSecret(context.userId, data.id));
+
+export const initializeOAuthEncryptionKeyVaultFn = createServerFn({ method: "POST" })
+  .middleware([requireOAuthAdmin])
+  .handler(async () => {
+    const current = await getOAuthEncryptionKeyStatus();
+    if (current.ready)
+      return { ready: true as const, created: false as const, source: current.source };
+    if (current.source !== "missing") throw new Error("oauth_encryption_key_configuration_invalid");
+    const db = await getAdminDb();
+    const { data, error } = await db.rpc("initialize_oauth_encryption_key_vault");
+    if (error || typeof data !== "boolean")
+      throw new Error("oauth_encryption_key_initialization_failed");
+    const status = await getOAuthEncryptionKeyStatus(db);
+    return { ready: status.ready, created: data, source: status.source };
+  });
