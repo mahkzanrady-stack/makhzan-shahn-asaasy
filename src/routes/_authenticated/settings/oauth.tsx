@@ -373,8 +373,8 @@ function OAuthAdminPage() {
         </p>
       )}
 
-      <Accordion type="multiple" defaultValue={[]} className="space-y-3">
-        <AccordionItem value="connection" className="overflow-hidden rounded-xl border bg-card px-5">
+      <Accordion type="multiple" defaultValue={[]} className="grid w-full grid-cols-1 gap-4">
+        <AccordionItem value="connection" className="w-full overflow-hidden rounded-xl border bg-card px-5">
           <AccordionTrigger className="gap-4 py-5 text-right hover:no-underline">
             <div className="space-y-1 text-right">
               <h2 className="text-lg font-bold">الاتصال</h2>
@@ -389,7 +389,7 @@ function OAuthAdminPage() {
             </section>
           </AccordionContent>
         </AccordionItem>
-        <AccordionItem value="receive" className="overflow-hidden rounded-xl border bg-card px-5">
+        <AccordionItem value="receive" className="w-full overflow-hidden rounded-xl border bg-card px-5">
           <AccordionTrigger className="gap-4 py-5 text-right hover:no-underline">
             <div className="space-y-1 text-right">
               <h2 className="text-lg font-bold">الاستقبال</h2>
