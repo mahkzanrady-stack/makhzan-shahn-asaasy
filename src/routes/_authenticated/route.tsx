@@ -217,6 +217,16 @@ function AuthenticatedLayout() {
             </SheetContent>
           </Sheet>
           <BrandLogo compact lightText className="min-w-0 flex-1" imageClassName="h-8 w-10" />
+          <button
+            type="button"
+            onClick={handleSignOut}
+            aria-label="تسجيل الخروج"
+            title="تسجيل الخروج"
+            className="flex h-9 shrink-0 items-center gap-2 rounded-lg border border-sidebar-border px-2.5 text-xs font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>تسجيل الخروج</span>
+          </button>
         </header>
 
         <div className="mx-auto min-h-0 w-full max-w-6xl shrink-0 p-4 md:p-7 lg:p-8">
